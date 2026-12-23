@@ -1,0 +1,36 @@
+# Numbat (household)
+
+A cash flow website for two people: one shared ("Joint") side they both see and edit, and a private side ("Mine") that only its owner can see. It replaces a joint expenses spreadsheet with a 12-month forecast, a long-term loan model and a mortgage what-if.
+
+**This repository holds code only.** There are no names, figures, payees or account names here. All data and settings live in a Supabase database behind sign-in. Screenshots and tests use made-up data.
+
+## How privacy works
+- People sign in with an email link. The page then calls only `hh_` database functions (Postgres `security definer`).
+- Each function looks up who is calling from the sign-in email (`hh_access`) and returns only the Joint side plus that person's own side. The page never decides what someone may see, so the private side never reaches the other person's browser.
+- Every `hh_` table has row-level security on and no table rights for signed-in or signed-out users. Direct table reads fail.
+- A privacy test (run as a stand-in second person, a stranger and a signed-out visitor; it rolls itself back) proves this. It and the database migrations are kept privately, because they name accounts.
+
+## Screens
+Overview · Spending (forecast by line, Numbat style) · Transactions (search, move to a line, "always for this payee") · Big plans (one-offs and their effect on the lowest point) · Mortgage (extra-per-month what-if) · Long-term (loan or living model).
+
+Add `?test=1` to the address for test mode: every change runs through the real database functions inside a transaction that is always undone, so nothing is kept.
+
+## Files
+| File | What it does |
+|---|---|
+| `index.html` | Page and styles (Arial, light and dark, 384 px phone to laptop) |
+| `host.js` | Sign-in and calls to the database functions; test mode |
+| `app.js` | The screens |
+| `calc.js` | Forecast sums: months, bill matching, balance line, lowest point, allowance split, loan payoff |
+| `longterm.js` | Long-term model (Australian resident tax, Medicare, HECS) |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Install as an app; offline shell only (data is never cached) |
+| `vendor/supabase.js` | Supabase browser library, kept here so it can't change by itself |
+| `tests/` | `node tests/calc.test.js`, `node tests/browser/run.js` (Playwright, made-up data) |
+
+## Release and roll back
+- Pushing to `main` publishes on GitHub Pages within a few minutes. Work on a branch and open a pull request.
+- If any file in the `SHELL` list of `sw.js` changes, raise the `CACHE` number in the same commit.
+- Database changes go in a new numbered migration (kept privately), applied before the page that needs them, and written so the old page still works.
+- To roll back: `git revert` the commit, raise `CACHE`, push, then open the site and check. Reverting code does not undo data changes.
+
+See `docs/maintenance.md` for the nightly job, adding a person or account, and checks to run.

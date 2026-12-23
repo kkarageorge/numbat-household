@@ -1,0 +1,4 @@
+tests/private-*
+node_modules/
+supabase/
+tests/privacy.sql

@@ -1,0 +1,166 @@
+/* Numbat household: the sums. Pure functions, no screen code, so they can be tested (tests/calc.test.js).
+   Data comes from hh_load(): what the signed-in person may see, already filtered by the database. */
+(function (root) {
+"use strict";
+
+const MS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const ym = d => String(d).slice(0, 7);                         // "2026-12-05" -> "2026-12"
+function addM(m, n){ const [y, mo] = m.split("-").map(Number); const t = y * 12 + (mo - 1) + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, "0")}`; }
+function mDiff(a, b){ const [y1, m1] = a.split("-").map(Number), [y2, m2] = b.split("-").map(Number); return (y2 - y1) * 12 + (m2 - m1); }
+const mLabel = m => `${MS[+m.slice(5) - 1]} ${m.slice(2, 4)}`;
+const fyOf = m => { const [y, mo] = m.split("-").map(Number); return mo >= 7 ? y + 1 : y; };   // FY2027 = Jul-2026..Jun-2027
+const fyStart = fy => `${fy - 1}-07`;
+
+/* The months shown: 6 back to at least 12 ahead, always to the end of a financial year (30 June). */
+function windowMonths(today, back = 6, ahead = 12){
+  const cur = ym(today), first = addM(cur, -back);
+  let last = addM(cur, ahead);
+  last = `${fyOf(last)}-06`;
+  const out = []; for (let m = first; m <= last; m = addM(m, 1)) out.push(m);
+  return {cur, first, last, months: out};
+}
+
+/* Which owners a view shows: "mine" (the signed-in person's own side), "joint", or "all" (both).
+   The database only ever sends the person's own side and joint, so this never widens what they see. */
+function sideOwners(side, me){ return side === "mine" ? [me] : side === "joint" ? ["joint"] : [me, "joint"]; }
+
+/* Index the raw load into maps: budget[line][month] and actual[line][month]. */
+function index(D){
+  const budget = new Map(), actual = new Map();
+  for (const [l, m, a, k, r, by] of D.budget || []){ if (!budget.has(l)) budget.set(l, new Map()); budget.get(l).set(ym(m), {amount: +a, kind: k, rat: r, by}); }
+  for (const [l, m, a, n] of D.actuals || []){ if (!actual.has(l)) actual.set(l, new Map()); actual.get(l).set(ym(m), {amount: +a, n: +n}); }
+  return {budget, actual};
+}
+
+/* Bills with a date ("known"): match each to a payment on the same line within 15%, from one month before to two after.
+   Each payment settles one bill. An unpaid bill in the past moves to this month and is Late.
+   Returns Map(month -> {amount, late, settledBy}) of the bill amounts still expected. */
+function matchBills(bMap, aMap, cur){
+  const bills = [...(bMap || new Map()).entries()].filter(([, b]) => b.kind === "known" && b.amount > 0).sort((a, b) => a[0] < b[0] ? -1 : 1);
+  const used = new Map();   // payment month -> amount already used
+  const hit = new Map();    // bill month -> payment month
+  // Closest payment first: every bill tries its own month, then a month late, a month early, then two months late.
+  for (const d of [0, 1, -1, 2]) for (const [m, b] of bills){
+    if (hit.has(m)) continue;
+    const pm = addM(m, d); if (pm > cur) continue;
+    const p = aMap && aMap.get(pm); if (!p) continue;
+    const left = p.amount - (used.get(pm) || 0);
+    if (left > 0 && left >= b.amount * 0.85 && (Math.abs(left - b.amount) <= 0.15 * b.amount || left > b.amount)){
+      used.set(pm, (used.get(pm) || 0) + Math.min(left, b.amount * 1.15)); hit.set(m, pm);
+    }
+  }
+  const out = new Map();
+  const add = (m, amt, late) => { const o = out.get(m) || {amount: 0, late: false}; o.amount += amt; o.late = o.late || late; out.set(m, o); };
+  for (const [m, b] of bills){
+    if (hit.has(m)) { if (!out.has(m)) out.set(m, {amount: 0, late: false}); out.get(m).settledBy = hit.get(m); }
+    else if (m < cur) add(cur, b.amount, true);
+    else add(m, b.amount, false);
+  }
+  return out;
+}
+
+/* One line's months: forecast (what we expect), actual (paid), and what still counts for the balance line.
+   Past months: actual. This month: paid so far plus whatever is left of the forecast. Later: forecast. */
+function lineMonths(line, X, W){
+  const bMap = X.budget.get(line.id) || new Map(), aMap = X.actual.get(line.id) || new Map();
+  const known = [...bMap.values()].some(b => b.kind === "known");
+  const bills = known ? matchBills(bMap, aMap, W.cur) : null;
+  const rows = [];
+  for (const m of W.months){
+    const b = bMap.get(m), a = aMap.get(m), ly = aMap.get(addM(m, -12));
+    let fc = b && b.kind !== "off" ? b.amount : 0, late = false;
+    if (bills && b && b.kind === "known"){ const bl = bills.get(m); fc = bl ? bl.amount : 0; }
+    if (bills && m === W.cur && bills.get(m) && bills.get(m).late){ fc = bills.get(m).amount + (b && b.kind !== "known" && b.kind !== "off" ? b.amount : 0); late = true; }
+    const act = a ? a.amount : 0;
+    let left = 0;                                                       // still to come, for the balance line
+    if (m === W.cur) left = Math.max(fc - act, 0);
+    else if (m > W.cur) left = fc;
+    rows.push({m, kind: b ? b.kind : null, budget: b ? b.amount : 0, forecast: fc, actual: act, n: a ? a.n : 0,
+               lastYear: ly ? ly.amount : 0, left, late, outlook: m < W.cur ? act : m === W.cur ? act + left : fc});
+  }
+  return rows;
+}
+
+/* The whole picture for one side. plans = one-off items (switched on ones count). */
+function build(D, side, opts = {}){
+  const W = windowMonths(D.today, opts.back ?? 6, opts.ahead ?? 12);
+  const X = index(D);
+  const owners = sideOwners(side, (D.me || {}).side);
+  const lines = (D.lines || []).filter(l => owners.includes(l.owner));
+  const L = lines.map(l => ({...l, rows: lineMonths(l, X, W)}));
+  for (const l of L){
+    const inFy = r => fyOf(r.m) === fyOf(W.cur);
+    l.fyForecast = l.rows.filter(inFy).reduce((s, r) => s + r.outlook, 0);
+    l.next12 = l.rows.filter(r => r.m >= W.cur && mDiff(W.cur, r.m) < 12).reduce((s, r) => s + r.forecast, 0);
+    l.used = l.rows.some(r => r.actual || r.forecast) || !l.retired;
+  }
+  // Balance line: today's balance on everyday accounts (cash and cards), then forecast in less forecast out.
+  const accts = (D.accounts || []).filter(a => owners.includes(a.owner));
+  const cashNow = accts.filter(a => a.role === "cash" || a.role === "card").reduce((s, a) => s + (+a.bal || 0), 0);
+  const savings = accts.filter(a => a.role === "savings").reduce((s, a) => s + (+a.bal || 0), 0);
+  const loan = accts.find(a => a.role === "loan");
+  const plans = (D.plans || []).filter(p => owners.includes(p.owner) && p.on);
+  const bal = []; let run = cashNow, low = null;
+  for (const m of W.months.filter(x => x >= W.cur)){
+    let inn = 0, out = 0;
+    for (const l of L){ if (!l.inCash) continue; const r = l.rows.find(x => x.m === m); if (!r) continue; if (l.dir === "in") inn += r.left; else out += r.left; }
+    const planOut = plans.filter(p => ym(p.m) === m).reduce((s, p) => s + (+p.amount || 0), 0);
+    run += inn - out - planOut;
+    bal.push({m, inn, out: out + planOut, plans: planOut, end: run});
+    if (!low || run < low.amount) low = {amount: run, m};
+  }
+  // This month so far, and saved this financial year (money in less money out, actuals)
+  const cashL = L.filter(l => l.inCash);
+  const sumM = (dir, m, f) => cashL.filter(l => l.dir === dir).reduce((s, l) => s + (l.rows.find(r => r.m === m) || {})[f] || 0, 0);
+  const thisMonth = {spent: sumM("out", W.cur, "actual"), forecast: sumM("out", W.cur, "forecast")};
+  let fyIn = 0, fyOut = 0, lyIn = 0, lyOut = 0;
+  for (const m of W.months.filter(x => fyOf(x) === fyOf(W.cur) && x <= W.cur)){ fyIn += sumM("in", m, "actual"); fyOut += sumM("out", m, "actual"); lyIn += sumM("in", m, "lastYear"); lyOut += sumM("out", m, "lastYear"); }
+  // Spending by group: this financial year so far against the same months last year
+  const groups = new Map();
+  for (const l of cashL.filter(l => l.dir === "out")){
+    const g = groups.get(l.grp) || {grp: l.grp, now: 0, last: 0};
+    for (const r of l.rows) if (fyOf(r.m) === fyOf(W.cur) && r.m <= W.cur){ g.now += r.actual; g.last += r.lastYear; }
+    groups.set(l.grp, g);
+  }
+  // Bills due in the next 30 days (this month and next), not yet paid
+  const upcoming = [];
+  for (const l of L.filter(l => l.dir === "out")){
+    for (const r of l.rows) if ((r.m === W.cur || r.m === addM(W.cur, 1)) && r.kind === "known" && r.left > 0) upcoming.push({line: l.name, m: r.m, amount: r.left, late: r.late});
+    const c = l.rows.find(r => r.m === W.cur); if (c && c.late && c.kind !== "known") upcoming.push({line: l.name, m: W.cur, amount: c.left, late: true});
+  }
+  upcoming.sort((a, b) => a.m < b.m ? -1 : a.m > b.m ? 1 : b.amount - a.amount);
+  const unsorted = L.filter(l => l.key === "j_unsorted" || l.key === "k_unsorted")
+                    .reduce((s, l) => s + l.rows.filter(r => r.m >= W.first).reduce((t, r) => t + r.n, 0), 0);
+  if (!low) low = {amount: cashNow, m: W.cur};
+  return {W, lines: L, cashNow, savings, loan, bal, low, thisMonth, saved: {fy: fyIn - fyOut, ly: lyIn - lyOut},
+          groups: [...groups.values()].filter(g => g.now || g.last).sort((a, b) => b.now - a.now), upcoming, unsorted, accts};
+}
+
+/* The allowance steps from the workbook: money in, less tax set aside, joint costs, joint savings and school fees,
+   and what is left is split in two. Uses this month's forecast. Which lines are pay and which are the allowances
+   themselves comes from the "allowance" setting (payKeys, skipKeys), so no names live in this file. */
+function allowance(B, settings = {}){
+  const f = key => { const l = B.lines.find(x => x.key === key); const r = l && l.rows.find(x => x.m === B.W.cur); return r ? r.forecast : 0; };
+  const skip = new Set(settings.skipKeys || []);
+  const school = B.lines.filter(l => l.owner === "joint" && l.dir === "out" && /school fees/i.test(l.name)).reduce((s, l) => s + (l.rows.find(r => r.m === B.W.cur) || {}).forecast || 0, 0);
+  const costs = B.lines.filter(l => l.owner === "joint" && l.dir === "out" && l.inCash && !skip.has(l.key) && !/school fees/i.test(l.name))
+                       .reduce((s, l) => s + (l.rows.find(r => r.m === B.W.cur) || {}).forecast || 0, 0);
+  const pay = (settings.payKeys || []).reduce((s, k) => s + f(k), 0), tax = +settings.taxHold || 0, sav = +settings.jointSavings || 0;
+  const left = pay - tax - costs - sav - school;
+  return {steps: [["Pay coming in", pay], ["Less tax set aside", -tax], ["Less joint costs", -costs], ["Less joint savings", -sav], ["Less school fees", -school]],
+          left, each: left / 2};
+}
+
+/* Mortgage: months to pay off a balance at an annual rate with a monthly payment. Same annuity maths as the
+   household scenario model (05-scenario-model.md): interest charged monthly at rate/12. */
+function payoff(balance, ratePct, monthly, fromMonth, maxMonths = 600){
+  let b = balance, n = 0, interest = 0; const r = ratePct / 100 / 12;
+  if (monthly <= b * r) return {months: Infinity, interest: Infinity, end: null};
+  while (b > 0.005 && n < maxMonths){ const i = b * r; interest += i; b = b + i - monthly; n++; }
+  return {months: n, interest, end: addM(fromMonth, n)};
+}
+function minRepayment(limit, ratePct, months){ const r = ratePct / 100 / 12; return limit * r / (1 - Math.pow(1 + r, -months)); }
+
+const api = {ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, build, allowance, payoff, minRepayment};
+if (typeof module !== "undefined") module.exports = api; else root.NumbatCalc = api;
+})(typeof window !== "undefined" ? window : globalThis);

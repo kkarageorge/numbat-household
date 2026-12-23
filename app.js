@@ -1,0 +1,615 @@
+/* Numbat household: the screens. All data arrives from hh_load() already filtered to what the signed-in
+   person may see; nothing here decides privacy. Saves go through NumbatHost (test mode never keeps them). */
+(function () {
+"use strict";
+const H = window.NumbatHost, C = window.NumbatCalc, L = window.NumbatLong;
+const $ = s => document.querySelector(s);
+const nf0 = new Intl.NumberFormat("en-AU", {maximumFractionDigits: 0});
+const nf2 = new Intl.NumberFormat("en-AU", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const money = v => (v < 0 ? "-$" : "$") + nf0.format(Math.abs(Math.round(v || 0)));
+const money2 = v => (v < 0 ? "-$" : "$") + nf2.format(Math.abs(v || 0));
+const kfmt = v => (v < 0 ? "-$" : "$") + (Math.abs(v) >= 1e6 ? (Math.abs(v) / 1e6).toFixed(1) + "m" : Math.round(Math.abs(v) / 1000) + "k");
+const MS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const dfmt = d => { if (!d) return ""; const [y, m, dd] = String(d).slice(0, 10).split("-"); return `${+dd} ${MS[+m - 1]} ${y.slice(2)}`; };
+const time = d => new Date(d).toLocaleTimeString("en-AU", {hour: "numeric", minute: "2-digit"}).replace(" ", " ").toLowerCase();
+const mLong = m => `${MS[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
+const parseMoney = s => { const v = parseFloat(String(s).replace(/[$,\s]/g, "")); return isFinite(v) ? v : null; };
+function h(tag, attrs, ...kids){
+  const e = document.createElement(tag);
+  for (const k in attrs || {}){ const v = attrs[k]; if (v == null || v === false) continue;
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (k === "class") e.className = v; else e.setAttribute(k, v === true ? "" : v); }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return e;
+}
+const SVG = "http://www.w3.org/2000/svg";
+function s(tag, attrs, text){ const e = document.createElementNS(SVG, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; }
+
+/* ---------- state ---------- */
+let D = null, B = null, side = "joint", route = {view: "overview", q: {}}, savedAt = null, loading = false;
+const linesById = () => new Map((D.lines || []).map(l => [l.id, l]));
+const acctById = () => new Map((D.accounts || []).map(a => [a.id, a]));
+const hasMine = () => !!(D && D.me && (D.lines || []).some(l => l.owner === D.me.side));
+const ownerLabel = o => o === "joint" ? "Joint" : "Mine";
+const setting = k => (D && D.settings && D.settings[k]) || {};
+
+function parseRoute(){
+  const [v, qs] = location.hash.replace(/^#/, "").split("?");
+  route = {view: ["overview","spending","transactions","plans","mortgage","longterm"].includes(v) ? v : "overview", q: Object.fromEntries(new URLSearchParams(qs || ""))};
+}
+function go(view, q){ const qs = new URLSearchParams(q || {}).toString(); location.hash = view + (qs ? "?" + qs : ""); }
+
+function stamp(){
+  const el = $("#stamp"); if (!D) return;
+  el.textContent = (savedAt ? `Saved ${time(savedAt)} · ` : "") + `Bank data ${dfmt(String(D.synced || "").slice(0, 10))}`;
+  el.title = "Bank data comes from PocketSmith each night. Last synced " + (D.synced ? new Date(D.synced).toLocaleString("en-AU") : "never");
+}
+function rebuild(){ if (D && !hasMine()) side = "joint"; B = C.build(D, side); }
+async function refresh(quiet){
+  if (loading) return; loading = true;
+  try { D = await H.load(); rebuild(); render(); }
+  catch (e){ banner("Could not load the data: " + e.message + " Refresh to try again.", true); if (!quiet) throw e; }
+  finally { loading = false; }
+}
+/* Every change goes through here: save, then reload so all screens agree. In test mode the answer already holds the new state. */
+async function change(fn, args){
+  try {
+    const r = await H[fn](args);
+    if (r && r.data){ D = r.data; } else { D = await H.load(); }
+    savedAt = new Date(); rebuild(); render(); return true;
+  } catch (e){ banner("Could not save that change: " + e.message, true); render(); return false; }
+}
+function banner(text, err){ const b = $("#banners"); b.replaceChildren(h("div", {class: "banner" + (err ? " err" : ""), role: "alert"}, text, h("button", {class: "btn quiet", onclick: () => b.replaceChildren()}, "Dismiss"))); }
+
+/* ---------- shell ---------- */
+function render(){
+  if (!D) return;
+  document.querySelectorAll("nav.tabs a").forEach(a => a.setAttribute("aria-current", a.getAttribute("href") === "#" + route.view ? "page" : "false"));
+  document.querySelectorAll("#sides button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.side === side)));
+  $("#sides").hidden = !hasMine();
+  $("#who").textContent = `Signed in as ${D.me.name} (${H.email() || ""})`;
+  stamp(); notices();
+  const m = $("#main"), keep = scrollKeep();
+  const fn = {overview, spending, transactions, plans, mortgage, longterm}[route.view];
+  m.replaceChildren(fn());
+  keep();
+}
+function scrollKeep(){ const l = document.querySelector(".list"); const top = l ? l.scrollTop : 0; return () => { const n = document.querySelector(".list"); if (n) n.scrollTop = top; }; }
+function notices(){
+  const n = []; const days = D.synced ? (Date.now() - new Date(D.synced)) / 864e5 : 99;
+  if (days > 2) n.push(h("div", {class: "banner err"}, `Bank data is ${Math.floor(days)} days old (last sync ${dfmt(String(D.synced).slice(0, 10))}). Figures after that date are missing.`));
+  if (B.unsorted > 0 && route.view !== "transactions") n.push(h("div", {class: "banner"}, `${B.unsorted} transaction${B.unsorted === 1 ? "" : "s"} not sorted onto a line yet.`, h("button", {class: "btn", onclick: () => go("transactions", {line: "unsorted"})}, "Show")));
+  const nb = $("#banners"); if (!nb.querySelector(".err[role=alert]")) nb.replaceChildren(...n);
+}
+function sideName(){ return side === "mine" ? "My money" : side === "joint" ? "Joint money" : "All our money"; }
+function asOf(){ return h("p", {class: "muted", style: "font-size:13px;margin:4px 0 12px"}, `${sideName()} · bank balances as at ${dfmt(maxBalDate())}, from PocketSmith · forecast months from the saved forecast`); }
+function maxBalDate(){ return B.accts.filter(a => a.role !== "loan").map(a => a.balDate).filter(Boolean).sort().pop(); }
+
+/* ---------- Overview ---------- */
+function overview(){
+  const f = h("div");
+  f.append(asOf());
+  const low = B.low, tm = B.thisMonth, pct = tm.forecast ? Math.round(tm.spent / tm.forecast * 100) : 0;
+  f.append(h("div", {class: "tiles"},
+    tile("Cash now", money(B.cashNow), `Everyday accounts and cards, ${dfmt(maxBalDate())}`),
+    tile("Lowest point ahead", money(low.amount), `${C.mLabel(low.m)}${low.amount < 0 ? " · below zero" : ""}`, low.amount < 0),
+    tile("This month so far", money(tm.spent), `of ${money(tm.forecast)} forecast (${pct}%)`),
+    tile("Saved this year", money(B.saved.fy), `Money in less money out since 1 July · last year ${money(B.saved.ly)}`, B.saved.fy < 0)));
+  f.append(h("div", {class: "card chart"}, h("h2", null, "Cash balance, month by month"), balanceChart(), h("div", {class: "legend"},
+    h("span", null, h("i", {style: "background:var(--bal)"}), "Actual"), h("span", null, h("i", {style: "background:var(--bal);opacity:.55"}), "Forecast"),
+    h("span", null, h("i", {style: "background:var(--warn)"}), "Lowest point"))));
+  f.append(h("div", {class: "grid2"}, h("div", {class: "card"}, h("h2", null, "Spending by group, this year vs last year"), groupsTable()),
+                                     h("div", {class: "card"}, h("h2", null, "Bills due in the next 30 days"), upcomingTable())));
+  return f;
+}
+function tile(lbl, val, sub, bad){ return h("div", {class: "tile"}, h("div", {class: "lbl"}, lbl), h("div", {class: "val" + (bad ? " neg" : "")}, val), h("div", {class: "sub"}, sub)); }
+
+function pastBalances(){
+  // Work back from today's balance: each earlier month-end = later balance less that month's actual net.
+  const out = []; let bal = B.cashNow;
+  // Real money moved on the side's everyday accounts and cards (includes moves to savings, which are on no line).
+  const owners = C.sideOwners(side, D.me.side), moves = D.cashMoves;
+  const net = moves ? (m => moves.reduce((s, [o, mm, a]) => s + (owners.includes(o) && C.ym(mm) === m ? +a : 0), 0))
+    : (m => B.lines.filter(l => l.inCash).reduce((s, l) => { const r = l.rows.find(x => x.m === m); return s + (r ? (l.dir === "in" ? r.actual : -r.actual) : 0); }, 0));
+  bal -= net(B.W.cur);
+  for (let m = C.addM(B.W.cur, -1); m >= B.W.first; m = C.addM(m, -1)){ out.unshift({m, end: bal}); bal -= net(m); }
+  return out;
+}
+function balanceChart(extraSeries){
+  const past = pastBalances(), fut = B.bal;
+  const pts = past.map(p => ({m: p.m, v: p.end, f: false})).concat(fut.map(p => ({m: p.m, v: p.end, f: true})));
+  const series2 = extraSeries || null;
+  const W = 900, Ht = 280, pl = 56, pr = 12, pt = 12, pb = 28;
+  const vals = pts.map(p => p.v).concat(series2 ? series2.map(p => p.v) : []).concat([0]);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.08 || 1000; lo -= pad; hi += pad;
+  const X = i => pl + i * (W - pl - pr) / Math.max(pts.length - 1, 1), Y = v => pt + (hi - v) * (Ht - pt - pb) / (hi - lo);
+  const g = s("svg", {viewBox: `0 0 ${W} ${Ht}`, role: "img", "aria-label": "Cash balance chart"});
+  const step = niceStep(hi - lo);
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step){ g.append(s("line", {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: "var(--line)", "stroke-width": v === 0 ? 1.5 : 0.6})); g.append(s("text", {x: pl - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--muted)"}, kfmt(v))); }
+  pts.forEach((p, i) => { if (p.m.endsWith("-01") || p.m.endsWith("-07")) g.append(s("text", {x: X(i), y: Ht - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--muted)"}, C.mLabel(p.m))); });
+  const path = arr => arr.map((p, j) => `${j ? "L" : "M"}${X(p.i).toFixed(1)},${Y(p.v).toFixed(1)}`).join("");
+  const idx = pts.map((p, i) => ({...p, i}));
+  const a = idx.filter(p => !p.f), f = idx.filter(p => p.f);
+  if (a.length) g.append(s("path", {d: path(a.concat(f.slice(0, 1))), fill: "none", stroke: "var(--bal)", "stroke-width": 2.5}));
+  if (f.length) g.append(s("path", {d: path(f), fill: "none", stroke: "var(--bal)", "stroke-width": 2.5, "stroke-dasharray": "6 4", opacity: .8}));
+  if (series2){ const s2 = series2.map(p => ({i: idx.findIndex(q => q.m === p.m), v: p.v})).filter(p => p.i >= 0); g.append(s("path", {d: path(s2), fill: "none", stroke: "var(--plan)", "stroke-width": 2, "stroke-dasharray": "2 4"})); }
+  const li = idx.find(p => p.f && p.m === B.low.m);
+  if (li){ g.append(s("circle", {cx: X(li.i), cy: Y(li.v), r: 5, fill: "var(--warn)"})); g.append(s("text", {x: X(li.i), y: Y(li.v) - 10, "text-anchor": "middle", "font-size": 12, "font-weight": 700, fill: "var(--warn)"}, money(li.v))); }
+  hover(g, idx, X, Y, p => `${C.mLabel(p.m)}: ${money(p.v)}${p.f ? " (forecast)" : ""}`, W);
+  return g;
+}
+function niceStep(range){ const r = range / 5, p = Math.pow(10, Math.floor(Math.log10(r || 1))); return [1, 2, 2.5, 5, 10].map(x => x * p).find(x => x >= r) || p * 10; }
+function hover(g, idx, X, Y, label, W){
+  const tip = document.querySelector(".tip") || document.body.appendChild(h("div", {class: "tip", hidden: true}));
+  const dot = s("circle", {r: 4, fill: "var(--fg)", visibility: "hidden"}); g.append(dot);
+  g.addEventListener("pointermove", ev => {
+    const r = g.getBoundingClientRect(), x = (ev.clientX - r.left) * W / r.width;
+    let best = idx[0]; for (const p of idx) if (Math.abs(X(p.i) - x) < Math.abs(X(best.i) - x)) best = p;
+    dot.setAttribute("cx", X(best.i)); dot.setAttribute("cy", Y(best.v)); dot.setAttribute("visibility", "visible");
+    tip.textContent = label(best); tip.hidden = false; tip.style.left = Math.min(ev.clientX + 12, innerWidth - 220) + "px"; tip.style.top = (ev.clientY - 36) + "px";
+  });
+  g.addEventListener("pointerleave", () => { tip.hidden = true; dot.setAttribute("visibility", "hidden"); });
+}
+function groupsTable(){
+  if (!B.groups.length) return h("p", {class: "muted"}, "No spending yet this year.");
+  const max = Math.max(...B.groups.map(g => Math.max(g.now, g.last)), 1);
+  const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "Group"), h("th", {class: "num"}, "This year"), h("th", {class: "num"}, "Same months last year"), h("th", {class: "hide-sm"}, ""))));
+  const tb = h("tbody");
+  for (const g of B.groups){
+    const d = g.now - g.last;
+    tb.append(h("tr", null, h("td", null, g.grp), h("td", {class: "num"}, money(g.now)), h("td", {class: "num"}, money(g.last), h("div", {class: "how " + (d > 0 ? "neg" : "")}, (d > 0 ? "+" : "") + money(d))),
+      h("td", {class: "hide-sm", style: "width:30%"}, h("div", {style: `height:8px;background:var(--accent);width:${g.now / max * 100}%;border-radius:2px`}), h("div", {style: `height:4px;margin-top:2px;background:var(--plan);width:${g.last / max * 100}%;border-radius:2px`}))));
+  }
+  t.append(tb); return h("div", {class: "tbl-scroll"}, t);
+}
+function upcomingTable(){
+  if (!B.upcoming.length) return h("p", {class: "muted"}, "Nothing due in the next 30 days.");
+  const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "Bill"), h("th", null, "Month"), h("th", {class: "num"}, "Expected"))));
+  const tb = h("tbody");
+  for (const u of B.upcoming.slice(0, 12)) tb.append(h("tr", null, h("td", null, u.line, u.late ? h("span", {class: "kind late", style: "margin-left:6px"}, "Late") : null), h("td", null, C.mLabel(u.m)), h("td", {class: "num"}, money(u.amount))));
+  t.append(tb); return t;
+}
+
+/* ---------- Spending ---------- */
+const openFY = new Map();   // line id -> Set of open financial years
+const KIND = {decided: "Decided", known: "Bill", run_rate: "Run rate", off: "Off"};
+function spending(){
+  const lines = B.lines.filter(l => !l.retired || route.q.retired);
+  let sel = lines.find(l => String(l.id) === route.q.line);
+  const wrap = h("div", {class: "split" + (sel ? " has-detail" : "")});
+  const list = h("div", {class: "card list"});
+  for (const dir of ["in", "out"]){
+    const ds = lines.filter(l => l.dir === dir); if (!ds.length) continue;
+    list.append(h("div", {class: "dir"}, dir === "in" ? "Money in" : "Money out"), h("div", {class: "muted", style: "font-size:12px;margin:0 8px"}, "Next 12 months"));
+    const groups = [...new Set(ds.map(l => l.grp))].sort((a, b) => a.localeCompare(b));
+    for (const g of groups){
+      list.append(h("div", {class: "grp"}, g));
+      for (const l of ds.filter(x => x.grp === g).sort((a, b) => a.name.localeCompare(b.name)))
+        list.append(h("button", {type: "button", class: "ln" + (l.reviewedAt ? "" : " unrev"), "aria-current": String(sel === l), onclick: () => go("spending", {line: l.id})},
+          h("span", null, h("span", {class: "nm"}, l.name), side === "all" ? h("span", {class: "own"}, ownerLabel(l.owner)) : null, l.inCash ? null : h("span", {class: "own"}, "info only")),
+          h("span", {class: "num muted"}, money(l.next12))));
+    }
+  }
+  list.append(h("div", {style: "padding:12px 8px"}, h("button", {class: "btn", onclick: addLine}, "+ Add a line"), " ",
+    h("button", {class: "btn quiet", onclick: () => go("spending", Object.assign({}, route.q, {retired: route.q.retired ? "" : "1"}))}, route.q.retired ? "Hide retired lines" : "Show retired lines")));
+  const det = h("div", {class: "detail"});
+  if (!sel) det.append(h("div", {class: "card"}, h("p", null, "Pick a line on the left to see its months, what was actually spent and last year."),
+    h("p", {class: "muted"}, "Lines in the accent colour have not been reviewed yet.")));
+  else det.append(lineDetail(sel));
+  wrap.append(list, det);
+  return h("div", null, asOf(), wrap);
+}
+/* Add a line inline (no browser pop-ups). */
+function addLine(){
+  const list = document.querySelector(".list"); if (!list || list.querySelector(".addform")) return;
+  const name = h("input", {type: "text", placeholder: "Name", "aria-label": "Name"});
+  const grp = h("input", {type: "text", placeholder: "Group", list: "grp-list2", "aria-label": "Group"});
+  const dl = h("datalist", {id: "grp-list2"}, ...[...new Set(D.lines.map(x => x.grp))].sort().map(g => h("option", {value: g})));
+  const dir = h("select", {"aria-label": "Money in or out"}, h("option", {value: "out"}, "Money out"), h("option", {value: "in"}, "Money in"));
+  const own = h("select", {"aria-label": "Whose"}, h("option", {value: "joint"}, "Joint"), hasMine() ? h("option", {value: D.me.side, selected: side === "mine"}, "Mine") : null);
+  const ok = h("button", {class: "btn primary", onclick: async () => { if (!name.value.trim() || !grp.value.trim()) return;
+    await change("lineSave", {owner: own.value, dir: dir.value, grp: grp.value.trim(), name: name.value.trim(), essential: false}); }}, "Add");
+  list.append(h("div", {class: "addform", style: "display:grid;gap:6px;padding:8px"}, name, grp, dl, dir, own, ok));
+  name.focus();
+}
+function lineDetail(l){
+  const c = h("div", {class: "card"});
+  const hist = (D.history || []).filter(x => x.l === l.id);
+  c.append(h("button", {class: "btn quiet back", onclick: () => go("spending")}, "‹ Back"));
+  c.append(h("div", {class: "detail-head"},
+    h("div", null, h("h2", {style: "margin:0"}, l.name), h("div", {class: "muted", style: "font-size:13px"}, `${l.dir === "in" ? "Money in" : "Money out"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`)),
+    h("div", {style: "text-align:right"}, h("div", {class: "reviewed" + (l.reviewedAt ? "" : " unrev")}, l.reviewedAt ? `Last Reviewed ${dfmt(l.reviewedAt)} by ${l.reviewedBy}` : "Not reviewed"),
+      h("button", {class: "btn", style: "margin-top:4px", onclick: () => change("review", {line: l.id})}, "Mark reviewed"))));
+  c.append(h("div", {class: "tiles", style: "grid-template-columns:repeat(3,1fr);margin:12px 0"},
+    tile("This year (forecast)", money(l.fyForecast), "Actual so far plus forecast to 30 June"),
+    tile("Next 12 months", money(l.next12), "Forecast"),
+    tile("Last year", money(l.rows.filter(r => C.fyOf(r.m) === C.fyOf(B.W.cur)).reduce((s, r) => s + r.lastYear, 0)), "Same months a year earlier")));
+  c.append(monthTable(l));
+  // Rationale sits straight under the month table
+  c.append(h("h3", {style: "margin-top:16px"}, "Why this forecast"));
+  c.append(rte(l.rat || "", v => { if ((v || "") !== (l.rat || "")) change("save", {line: l.id, months: [], rat: v}); }));
+  if ((setting("allowance").showOn || []).includes(l.key)) c.append(allowanceBox());
+  c.append(bulkSet(l));
+  c.append(h("p", null, h("a", {href: "#transactions?line=" + l.id}, "See the transactions on this line")));
+  const sum = hist.length ? `${hist.length} change${hist.length === 1 ? "" : "s"}, last by ${hist[0].by} on ${dfmt(hist[0].at)}` : "No changes yet";
+  c.append(h("details", null, h("summary", null, "History: " + sum), historyTable(hist)));
+  c.append(h("details", null, h("summary", null, "Change this line"), lineEdit(l)));
+  return c;
+}
+function monthTable(l){
+  const fys = [...new Set(l.rows.map(r => C.fyOf(r.m)))];
+  const curFY = C.fyOf(B.W.cur);
+  if (!openFY.has(l.id)) openFY.set(l.id, new Set([curFY]));
+  const open = openFY.get(l.id);
+  const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "Month"), h("th", {class: "num"}, "Forecast"), h("th", {class: "num"}, "Actual"), h("th", {class: "num"}, "Last year"), h("th", {class: "hide-sm"}, "Type"))));
+  const tb = h("tbody");
+  for (const fy of fys){
+    const rows = l.rows.filter(r => C.fyOf(r.m) === fy), isOpen = open.has(fy);
+    const tot = k => rows.reduce((s, r) => s + r[k], 0);
+    tb.append(h("tr", {class: "fy", onclick: () => { isOpen ? open.delete(fy) : open.add(fy); render(); }},
+      h("td", null, `${isOpen ? "▾" : "▸"} FY${String(fy).slice(2)} (Jul ${String(fy - 1).slice(2)} – Jun ${String(fy).slice(2)})`),
+      h("td", {class: "num"}, money(tot("outlook"))), h("td", {class: "num"}, money(tot("actual"))), h("td", {class: "num"}, money(tot("lastYear"))), h("td", {class: "hide-sm"}, "")));
+    if (!isOpen) continue;
+    for (const r of rows){
+      const past = r.m < B.W.cur;
+      const inp = past ? h("span", {class: "muted"}, money(r.budget)) : moneyInput(r.budget, v => {
+        const kind = v === 0 ? "off" : (r.kind === "known" ? "known" : "decided");
+        change("save", {line: l.id, months: [{m: r.m + "-01", amount: v, kind}]});
+      });
+      const kindSel = past ? h("span", {class: "kind"}, KIND[r.kind] || "—") : h("select", {"aria-label": "Type", onchange: e => change("save", {line: l.id, months: [{m: r.m + "-01", amount: e.target.value === "off" ? 0 : r.budget, kind: e.target.value}]})},
+        ...Object.entries(KIND).map(([k, v]) => h("option", {value: k, selected: r.kind === k}, v)));
+      tb.append(h("tr", {class: r.m === B.W.cur ? "cur" : ""},
+        h("td", null, C.mLabel(r.m), r.late ? h("span", {class: "kind late", style: "margin-left:6px"}, "Late") : null, r.m === B.W.cur ? h("div", {class: "how"}, `${money(r.actual)} paid, ${money(r.left)} still to come`) : null),
+        h("td", {class: "num"}, inp), h("td", {class: "num"}, r.actual || r.n ? money(r.actual) : "—"), h("td", {class: "num"}, r.lastYear ? money(r.lastYear) : "—"), h("td", {class: "hide-sm"}, kindSel)));
+    }
+  }
+  t.append(tb); return h("div", {class: "tbl-scroll"}, t);
+}
+function moneyInput(v, onSave){
+  const i = h("input", {class: "money", inputmode: "decimal", value: nf0.format(Math.round(v || 0)), "aria-label": "Amount"});
+  let start = i.value;
+  i.addEventListener("focus", () => { i.value = String(Math.round(v || 0)); start = i.value; i.select(); });
+  i.addEventListener("keydown", e => { if (e.key === "Enter") i.blur(); if (e.key === "Escape"){ i.value = start; i.blur(); } });
+  i.addEventListener("blur", () => { const n = parseMoney(i.value); if (n == null || n < 0){ i.value = nf0.format(Math.round(v || 0)); return; }
+    i.value = nf0.format(Math.round(n)); if (Math.round(n * 100) !== Math.round((v || 0) * 100)) setTimeout(() => onSave(Math.round(n * 100) / 100), 0); });
+  return i;
+}
+/* A small formatted editor, saved back as plain text: "- " bullets, "  - " sub-bullets, **bold**. */
+function mdToHtml(t){
+  const esc = x => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  const out = []; let depth = 0;
+  for (const line of String(t || "").split("\n")){
+    const m = line.match(/^(\s*)[-•]\s+(.*)$/);
+    const d = m ? (m[1].length >= 2 ? 2 : 1) : 0;
+    while (depth < d){ out.push("<ul>"); depth++; } while (depth > d){ out.push("</ul>"); depth--; }
+    out.push(m ? `<li>${esc(m[2])}</li>` : (line.trim() ? `<div>${esc(line)}</div>` : "<div><br></div>"));
+  }
+  while (depth-- > 0) out.push("</ul>");
+  return out.join("");
+}
+function htmlToMd(node){
+  const lines = [];
+  const walk = (n, depth) => {
+    for (const c of n.childNodes){
+      if (c.nodeType === 3){ if (c.textContent.trim()) lines.push(c.textContent); continue; }
+      const tag = c.tagName;
+      if (tag === "UL" || tag === "OL") walk(c, depth + 1);
+      else if (tag === "LI"){ const sub = [...c.childNodes].filter(x => x.tagName === "UL" || x.tagName === "OL"); const txt = inline(c); lines.push("  ".repeat(Math.max(depth - 1, 0)) + "- " + txt); sub.forEach(u => walk(u, depth + 1)); }
+      else if (tag === "BR") lines.push("");
+      else if (/^(DIV|P)$/.test(tag)){ if (c.querySelector("ul,ol")) walk(c, depth); else lines.push(inline(c)); }
+      else lines.push(inline(c));
+    }
+  };
+  const inline = e => [...e.childNodes].filter(x => !(x.tagName === "UL" || x.tagName === "OL")).map(x => x.nodeType === 3 ? x.textContent : (x.tagName === "B" || x.tagName === "STRONG") ? `**${x.textContent}**` : x.tagName === "BR" ? "" : inline(x)).join("");
+  walk(node, 0);
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+function rte(text, onSave){
+  const ed = h("div", {class: "rte", contenteditable: "true", role: "textbox", "aria-multiline": "true", "aria-label": "Why this forecast"});
+  ed.innerHTML = mdToHtml(text);
+  const cmd = (c) => { ed.focus(); document.execCommand(c); };
+  const bar = h("div", {class: "rte-bar"},
+    h("button", {type: "button", class: "btn", title: "Bullet", onmousedown: e => { e.preventDefault(); cmd("insertUnorderedList"); }}, "• Bullet"),
+    h("button", {type: "button", class: "btn", title: "Sub-bullet", onmousedown: e => { e.preventDefault(); cmd("indent"); }}, "◦ Sub-bullet"),
+    h("button", {type: "button", class: "btn", title: "Bold", onmousedown: e => { e.preventDefault(); cmd("bold"); }}, h("b", null, "B")));
+  ed.addEventListener("keydown", e => { if (e.key === "Tab"){ e.preventDefault(); document.execCommand(e.shiftKey ? "outdent" : "indent"); } });
+  ed.addEventListener("paste", e => { e.preventDefault(); document.execCommand("insertText", false, (e.clipboardData || window.clipboardData).getData("text/plain")); });
+  ed.addEventListener("blur", () => setTimeout(() => onSave(htmlToMd(ed)), 0));
+  return h("div", null, bar, ed);
+}
+function bulkSet(l){
+  const months = l.rows.filter(r => r.m >= B.W.cur).map(r => r.m);
+  const from = h("select", {"aria-label": "From"}, ...months.map(m => h("option", {value: m}, C.mLabel(m))));
+  const to = h("select", {"aria-label": "To"}, ...months.map((m, i) => h("option", {value: m, selected: i === months.length - 1}, C.mLabel(m))));
+  const amt = h("input", {class: "money", inputmode: "decimal", placeholder: "Amount", "aria-label": "Amount each month"});
+  const b = h("button", {class: "btn", onclick: () => { const v = parseMoney(amt.value); if (v == null || v < 0) return;
+    const ms = months.filter(m => m >= from.value && m <= to.value);
+    change("save", {line: l.id, months: ms.map(m => ({m: m + "-01", amount: v, kind: v === 0 ? "off" : "decided"}))}); }}, "Set");
+  return h("details", null, h("summary", null, "Set many months at once"), h("div", {class: "filters"}, "From", from, "to", to, amt, b));
+}
+function historyTable(hist){
+  if (!hist.length) return h("p", {class: "muted"}, "Nothing yet.");
+  const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "When"), h("th", null, "Who"), h("th", null, "What"), h("th", {class: "num"}, "Next 12 months"))));
+  const tb = h("tbody"); for (const x of hist.slice(0, 50)) tb.append(h("tr", null, h("td", null, dfmt(x.at) + " " + time(x.at)), h("td", null, x.by), h("td", null, x.action), h("td", {class: "num"}, x.total == null ? "" : money(x.total))));
+  t.append(tb); return h("div", {class: "tbl-scroll"}, t);
+}
+function lineEdit(l){
+  const name = h("input", {type: "text", value: l.name, "aria-label": "Name"});
+  const grp = h("input", {type: "text", value: l.grp, list: "grp-list", "aria-label": "Group"});
+  const dl = h("datalist", {id: "grp-list"}, ...[...new Set(D.lines.map(x => x.grp))].sort().map(g => h("option", {value: g})));
+  const save = () => { if (name.value.trim() && (name.value.trim() !== l.name || grp.value.trim() !== l.grp)) change("lineSave", {id: l.id, name: name.value.trim(), grp: grp.value.trim() || l.grp}); };
+  name.addEventListener("blur", save); grp.addEventListener("blur", save);
+  return h("div", {class: "filters"}, h("label", null, "Name ", name), h("label", null, "Group ", grp), dl,
+    l.key ? h("span", {class: "muted"}, "This line is built in and can't be retired.") :
+    h("button", {class: "btn danger", onclick: () => change("lineSave", {id: l.id, retired: !l.retired})}, l.retired ? "Bring the line back" : "Retire this line"));
+}
+function allowanceBox(){
+  const a = C.allowance(side === "joint" ? B : C.build(D, "joint"), setting("allowance"));
+  const t = h("table", null, h("tbody", null, ...a.steps.map(([k, v]) => h("tr", null, h("td", null, k), h("td", {class: "num"}, money(v)))),
+    h("tr", {class: "total"}, h("td", null, "Left to split"), h("td", {class: "num"}, money(a.left))),
+    h("tr", {class: "total"}, h("td", null, "Each person's share"), h("td", {class: "num"}, money(a.each)))));
+  return h("details", {open: true}, h("summary", null, `How the allowance is worked out (${C.mLabel(B.W.cur)} forecast)`), t,
+    h("p", {class: "muted", style: "font-size:13px"}, `Tax set aside: ${money(setting("allowance").taxHold)} a month, kept in the database settings. This is the workbook rule: what is left is split in two.`));
+}
+
+/* ---------- Transactions ---------- */
+let txLimit = 200;
+function transactions(){
+  const lmap = linesById(), amap = acctById();
+  const owners = C.sideOwners(side, D.me.side);
+  const q = route.q;
+  const box = h("div");
+  box.append(asOf());
+  const search = h("input", {type: "search", placeholder: "Search payee or amount", value: q.q || "", "aria-label": "Search"});
+  let tmr; search.addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(() => { history.replaceState(null, "", "#transactions?" + new URLSearchParams(Object.assign({}, q, {q: search.value})).toString()); route.q.q = search.value; txLimit = 200; render(); const s2 = document.querySelector(".filters input[type=search]"); if (s2){ s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } }, 300); });
+  const visLines = D.lines.filter(l => owners.includes(l.owner)).sort((a, b) => a.name.localeCompare(b.name));
+  const lineSel = h("select", {"aria-label": "Line", onchange: e => go("transactions", Object.assign({}, q, {line: e.target.value}))},
+    h("option", {value: ""}, "All lines"), h("option", {value: "unsorted", selected: q.line === "unsorted"}, "Not sorted yet"), h("option", {value: "own", selected: q.line === "own"}, "Moves between our own accounts"),
+    ...visLines.map(l => h("option", {value: l.id, selected: String(l.id) === q.line}, l.name + (side === "all" ? ` (${ownerLabel(l.owner)})` : ""))));
+  const accts = B.accts.filter(a => a.role !== "hidden");
+  const acctSel = h("select", {"aria-label": "Account", onchange: e => go("transactions", Object.assign({}, q, {acct: e.target.value}))},
+    h("option", {value: ""}, "All accounts"), ...accts.map(a => h("option", {value: a.id, selected: String(a.id) === q.acct}, a.label)));
+  box.append(h("div", {class: "filters"}, search, lineSel, acctSel));
+
+  const unsortedIds = new Set(D.lines.filter(l => l.key === "j_unsorted" || l.key === "k_unsorted").map(l => l.id));
+  const term = (q.q || "").trim().toLowerCase();
+  const rows = D.txns.filter(t => {
+    const [id, date, amt, payee, acct, line, how, own] = t;
+    const l = lmap.get(line);
+    const vis = l ? owners.includes(l.owner) : (acct != null && owners.includes((amap.get(acct) || {}).owner));
+    if (!vis) return false;
+    if (q.line === "unsorted" && !unsortedIds.has(line)) return false;
+    if (q.line === "own" && !own) return false;
+    if (q.line && !["unsorted", "own"].includes(q.line) && String(line) !== q.line) return false;
+    if (q.acct && String(acct) !== q.acct) return false;
+    if (term && !(String(payee || "").toLowerCase().includes(term) || String(Math.abs(amt)).includes(term.replace(/[$,]/g, "")))) return false;
+    return true;
+  });
+  // Pending: shown apart, not counted until the bank posts them
+  const pend = (D.pending || []).filter(p => owners.includes((amap.get(p[4]) || {}).owner) && (!term || String(p[3] || "").toLowerCase().includes(term)));
+  if (pend.length && !q.line) box.append(h("details", {class: "card"}, h("summary", null, `${pend.length} pending (not counted until the bank posts them)`),
+    txTable(pend.map(p => [p[0], p[1], p[2], p[3], p[4], null, "pending", false]), lmap, amap, visLines, true)));
+  const sum = rows.reduce((s, t) => s + (+t[2] || 0), 0);
+  box.append(h("p", {class: "muted"}, `${rows.length} transaction${rows.length === 1 ? "" : "s"} · total ${money2(sum)} · last 24 months`));
+  box.append(h("div", {class: "card", style: "padding:0"}, txTable(rows.slice(0, txLimit), lmap, amap, visLines, false)));
+  if (rows.length > txLimit) box.append(h("button", {class: "btn", onclick: () => { txLimit += 500; render(); }}, `Show more (${rows.length - txLimit} left)`));
+  return box;
+}
+const HOW = {override: "moved by hand", pair: "move between accounts", loan: "loan account", rule: "rule", unsorted: "", pending: "pending"};
+function txTable(rows, lmap, amap, visLines, readOnly){
+  const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "Date"), h("th", null, "Payee"), h("th", {class: "hide-sm"}, "Account"), h("th", {class: "num"}, "Amount"), h("th", null, "Line"))));
+  const tb = h("tbody");
+  for (const [id, date, amt, payee, acct, line, how, own] of rows){
+    const a = amap.get(acct);
+    let cell;
+    if (readOnly) cell = h("span", {class: "muted"}, "—");
+    else {
+      const sel = h("select", {"aria-label": "Line"}, h("option", {value: "", selected: how !== "override"}, how === "override" ? "Back to the rules" : "(as the rules sort it)"),
+        h("option", {value: "own", selected: own && how === "override"}, "Move between our accounts"),
+        ...visLines.filter(l => !l.retired && (amt < 0 ? l.dir === "out" : l.dir === "in") || l.id === line).map(l => h("option", {value: l.id, selected: l.id === line}, l.name + (side === "all" ? ` (${ownerLabel(l.owner)})` : ""))));
+      const always = h("label", {class: "how", style: "display:block"}, h("input", {type: "checkbox"}), " always do this for this payee");
+      sel.addEventListener("change", () => change("setLine", {txn: id, line: /^\d+$/.test(sel.value) ? +sel.value : null, own: sel.value === "own", always: always.querySelector("input").checked}));
+      cell = h("div", null, sel, always, h("div", {class: "how"}, HOW[how] || ""));
+    }
+    tb.append(h("tr", null, h("td", {style: "white-space:nowrap"}, dfmt(date)), h("td", {class: "payee"}, payee || "",),
+      h("td", {class: "hide-sm"}, a ? a.label : h("span", {class: "muted"}, "Other account")), h("td", {class: "num" + (amt < 0 ? "" : " pos")}, money2(+amt)), h("td", null, cell)));
+  }
+  t.append(tb); return h("div", {class: "tbl-scroll"}, t);
+}
+
+/* ---------- Big plans ---------- */
+function plans(){
+  const owners = C.sideOwners(side, D.me.side);
+  const list = (D.plans || []).filter(p => owners.includes(p.owner));
+  const without = C.build(Object.assign({}, D, {plans: []}), side);
+  const box = h("div", null, asOf());
+  box.append(h("div", {class: "tiles", style: "grid-template-columns:repeat(3,1fr)"},
+    tile("Lowest point with these plans", money(B.low.amount), C.mLabel(B.low.m), B.low.amount < 0),
+    tile("Without any plans", money(without.low.amount), C.mLabel(without.low.m)),
+    tile("Plans switched on", money(list.filter(p => p.on).reduce((s, p) => s + +p.amount, 0)), `${list.filter(p => p.on).length} of ${list.length}`)));
+  const c = h("div", {class: "card"}, h("h2", null, "One-off spending we are thinking about"),
+    h("p", {class: "muted"}, "Switch a plan on to see its effect on the lowest point straight away. Changes save when you leave a box."));
+  const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "On"), h("th", null, "What"), h("th", null, "Month"), h("th", {class: "num"}, "Amount"), side === "all" ? h("th", null, "Whose") : null, h("th", {class: "hide-sm"}, "Note"), h("th", null, ""))));
+  const tb = h("tbody");
+  const months = B.W.months.filter(m => m >= B.W.cur);
+  for (const p of list){
+    const save = patch => change("planSave", Object.assign({id: p.id, owner: p.owner, name: p.name, m: p.m, amount: +p.amount, on: p.on, note: p.note}, patch));
+    const nm = h("input", {type: "text", value: p.name, "aria-label": "What"}); nm.addEventListener("blur", () => { if (nm.value.trim() && nm.value.trim() !== p.name) save({name: nm.value.trim()}); });
+    const nt = h("input", {type: "text", value: p.note || "", "aria-label": "Note"}); nt.addEventListener("blur", () => { if (nt.value !== (p.note || "")) save({note: nt.value}); });
+    const ms = h("select", {"aria-label": "Month", onchange: e => save({m: e.target.value + "-01"})}, ...[...new Set(months.concat([C.ym(p.m)]))].sort().map(m => h("option", {value: m, selected: m === C.ym(p.m)}, C.mLabel(m))));
+    const del = h("button", {class: "btn quiet", title: "Delete", onclick: () => { if (del.dataset.sure){ change("planDelete", {id: p.id}); } else { del.dataset.sure = "1"; del.textContent = "Yes, delete"; del.classList.add("danger"); } }}, "Delete");
+    tb.append(h("tr", null, h("td", null, h("button", {class: "switch", role: "switch", "aria-checked": String(!!p.on), "aria-label": "Switched on", onclick: () => save({on: !p.on})})),
+      h("td", null, nm), h("td", null, ms), h("td", {class: "num"}, moneyInput(+p.amount, v => save({amount: v}))),
+      side === "all" ? h("td", null, ownerLabel(p.owner)) : null, h("td", {class: "hide-sm"}, nt), h("td", null, del)));
+  }
+  if (!list.length) tb.append(h("tr", null, h("td", {colspan: 7, class: "muted"}, "No plans yet.")));
+  t.append(tb); c.append(h("div", {class: "tbl-scroll"}, t));
+  const owner = side === "mine" ? D.me.side : "joint";
+  c.append(h("p", null, h("button", {class: "btn", onclick: () => change("planSave", {owner, name: "New plan", m: C.addM(B.W.cur, 2) + "-01", amount: 1000, on: false})}, `+ Add a plan (${ownerLabel(owner)})`)));
+  box.append(c);
+  box.append(h("div", {class: "card chart"}, h("h2", null, "Cash balance with and without the plans"), balanceChart(without.bal.map(b => ({m: b.m, v: b.end}))),
+    h("div", {class: "legend"}, h("span", null, h("i", {style: "background:var(--bal)"}), "With plans switched on"), h("span", null, h("i", {style: "background:var(--plan)"}), "Without plans"))));
+  return box;
+}
+
+/* ---------- Mortgage ---------- */
+let mortExtra = 0;
+function mortgage(){
+  const M = setting("mortgage"), loan = (D.accounts || []).find(a => a.role === "loan");
+  const box = h("div");
+  if (!loan) return h("div", {class: "card"}, "No home loan account to show.");
+  const bal = Math.abs(+loan.bal || 0);
+  const J = C.build(D, hasMine() ? "all" : "joint");
+  const lastFull = [1, 2, 3].map(n => C.addM(J.W.cur, -n));
+  const actualOf = key => { const l = J.lines.find(x => x.key === key); return l ? lastFull.reduce((s, m) => s + ((l.rows.find(r => r.m === m) || {}).actual || 0), 0) / 3 : 0; };
+  const joint = actualOf("j_mortgage"), extraMine = actualOf("k_loan_extra");
+  const now = joint + extraMine || M.paceMonthly || 0;
+  const minP = C.minRepayment(M.limit, M.rate, M.term);
+  const base = C.payoff(bal, M.rate, now, J.W.cur), withX = C.payoff(bal, M.rate, now + mortExtra, J.W.cur);
+  const intFY = (() => { const l = J.lines.find(x => x.key === "j_mort_int"); return l ? l.rows.filter(r => C.fyOf(r.m) === C.fyOf(J.W.cur) && r.m <= J.W.cur).reduce((s, r) => s + r.actual, 0) : 0; })();
+  box.append(h("p", {class: "muted", style: "font-size:13px"}, `Home loan balance as at ${dfmt(loan.balDate)} from PocketSmith · repayments are the average of ${C.mLabel(lastFull[2])} to ${C.mLabel(lastFull[0])} · rate from settings`));
+  box.append(h("div", {class: "tiles"},
+    tile("Loan balance", money(bal), dfmt(loan.balDate)),
+    tile("Paying each month", money(now), extraMine ? `${money(joint)} joint + ${money(extraMine)} from my money` : "Average of the last three months"),
+    tile("Gone by", base.end ? mLong(base.end) : "Never", base.end ? `${Math.floor(base.months / 12)} years ${base.months % 12} months at this pace` : "Payments don't cover the interest"),
+    tile("Interest this year", money(intFY), "Since 1 July, from the bank")));
+  const rate = h("input", {type: "number", step: "0.01", min: "0", value: M.rate, style: "width:90px", "aria-label": "Interest rate"});
+  rate.addEventListener("change", () => { const v = parseFloat(rate.value); if (isFinite(v) && v > 0 && v !== M.rate) change("settingSave", {owner: "joint", key: "mortgage", value: Object.assign({}, M, {rate: v})}); });
+  const ex = moneyInput(mortExtra, v => { mortExtra = v; render(); });
+  const saved = base.months !== Infinity && withX.months !== Infinity ? base.months - withX.months : 0;
+  const c = h("div", {class: "card"}, h("h2", null, "What if we paid extra each month?"),
+    h("div", {class: "filters"}, h("label", null, "Extra a month ", ex), h("label", null, "Interest rate % ", rate)),
+    h("p", {style: "font-size:17px"}, mortExtra > 0 && withX.end
+      ? h("span", null, `Paying ${money(mortExtra)} more a month clears the loan in `, h("b", null, mLong(withX.end)), `, ${saved} months sooner, and saves `, h("b", null, money(base.interest - withX.interest)), " of interest.")
+      : `Type an amount to see how much sooner the loan is gone. At today's pace the interest still to pay is about ${base.interest === Infinity ? "unknown" : money(base.interest)}.`),
+    h("p", {class: "muted", style: "font-size:13px"}, `The bank's minimum is ${money2(minP)} a month (${money(M.limit)} limit over ${M.term} months at ${M.rate}%). Paying extra into the loan can be drawn back out (redraw), so it also works as our rainy-day money. This shows the sums, not advice; check fees or fixed-rate limits with the bank.`));
+  box.append(c);
+  box.append(h("div", {class: "card chart"}, h("h2", null, "Loan balance over time"), loanChart(bal, M.rate, now, mortExtra),
+    h("div", {class: "legend"}, h("span", null, h("i", {style: "background:var(--plan)"}), "Today's pace"), h("span", null, h("i", {style: "background:var(--accent)"}), "With the extra"))));
+  return box;
+}
+function loanChart(bal, rate, pay, extra){
+  const run = p => { const out = []; let b = bal, n = 0; const i = rate / 1200; while (b > 0 && n < 480){ b = b * (1 + i) - p; n++; if (n % 3 === 0 || b <= 0) out.push({n, v: Math.max(b, 0)}); } return out; };
+  const a = run(pay), e = extra > 0 ? run(pay + extra) : null;
+  const W = 900, Ht = 260, pl = 56, pr = 12, pt = 12, pb = 28, maxN = Math.max(a.length ? a[a.length - 1].n : 12, 12);
+  const X = n => pl + n * (W - pl - pr) / maxN, Y = v => pt + (bal - v) * (Ht - pt - pb) / bal;
+  const g = s("svg", {viewBox: `0 0 ${W} ${Ht}`, role: "img", "aria-label": "Loan balance chart"});
+  const step = niceStep(bal);
+  for (let v = 0; v <= bal; v += step){ g.append(s("line", {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: "var(--line)", "stroke-width": .6})); g.append(s("text", {x: pl - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--muted)"}, kfmt(v))); }
+  const y0 = +B.W.cur.slice(0, 4), m0 = +B.W.cur.slice(5) - 1;
+  for (let n = 0; n <= maxN; n++){ if ((m0 + n) % 12 === 0 && ((y0 + (m0 + n) / 12) % 2 === 0)) g.append(s("text", {x: X(n), y: Ht - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--muted)"}, String(y0 + (m0 + n) / 12))); }
+  const path = arr => `M${X(0)},${Y(bal)}` + arr.map(p => `L${X(p.n).toFixed(1)},${Y(p.v).toFixed(1)}`).join("");
+  g.append(s("path", {d: path(a), fill: "none", stroke: "var(--plan)", "stroke-width": 2.5}));
+  if (e) g.append(s("path", {d: path(e), fill: "none", stroke: "var(--accent)", "stroke-width": 2.5}));
+  return g;
+}
+
+/* ---------- Long-term ---------- */
+let ltTimer = null, ltDraft = null;
+function longterm(){
+  const base = setting("longterm"), M = setting("mortgage");
+  if (!base.bGross) return h("div", {class: "card"}, "The long-term settings have not been set up yet.");
+  const p = Object.assign({}, base, ltDraft || {}); p.rate = p.rate || M.rate;
+  const loan = (D.accounts || []).find(a => a.role === "loan"), bal = Math.abs(+(loan && loan.bal) || 0);
+  const A = (p.people || {}).a || "Person A", Bn = (p.people || {}).b || "Person B", biz = p.bizName || "Business";
+  const start = B.W.cur;
+  const sc = L.simulate(p, M, start, bal, "scenario"), mn = L.simulate(p, M, start, bal, "min"), pace = L.simulate(p, M, start, bal, "pace");
+  const when = r => r && r.end ? `${MS[r.end.m]} ${r.end.y}` : "after 40 years";
+  const months = r => r && r.end ? r.rows.length : Infinity;
+  const set = (k, v) => { ltDraft = Object.assign({}, ltDraft || {}, {[k]: v}); render(); clearTimeout(ltTimer);
+    ltTimer = setTimeout(() => { const value = Object.assign({}, base, ltDraft); delete value.rate; ltDraft = null; change("settingSave", {owner: "joint", key: "longterm", value}); }, 800); };
+  const rail = h("div", {class: "card rail"}, h("h2", null, "Choices"),
+    slider("Share of spare cash to the loan (from July)", p.share, 0, 100, 5, v => v + "%", v => set("share", v)),
+    slider("Personal money, each, a month", p.personal, 1000, 6000, 50, money, v => set("personal", v)),
+    slider("Joint expenses a month", p.expenses, 6000, 16000, 50, money, v => set("expenses", v), "The workbook's monthly joint expenses total; the mortgage and school lines inside it are taken out so nothing counts twice."),
+    slider("Extraordinary spending a year", p.oneoff, 0, 60000, 1000, money, v => set("oneoff", v), "Trips, vet bills, repairs: anything outside the monthly lines."),
+    slider("Lump sum to the loan each July", p.lump, 0, 100000, 1000, money, v => set("lump", v)),
+    slider(`${Bn} starts earning`, p.bStart, 2027, 2032, 1, v => String(v), v => set("bStart", v)),
+    slider("Overtime and penalties on training salaries", p.bLoad, 0, 40, 5, v => v + "%", v => set("bLoad", v)),
+    h("div", {class: "ctl"}, h("label", null, `Who the ${biz} income goes to`),
+      h("select", {onchange: e => set("split", e.target.value)}, ...[["best", "Lowest tax each year"], ["b", "All to " + Bn], ["a", "All to " + A], ["custom", "A chosen split"]].map(([k, v]) => h("option", {value: k, selected: p.split === k}, v))),
+      h("div", {class: "note"}, "Whether income can be directed this way is a question for the accountant.")),
+    p.split === "custom" ? slider(`Share to ${Bn}`, p.bShare, 0, 100, 5, v => v + "%", v => set("bShare", v)) : null,
+    slider(`${p.child || "Child"} moves to the dearer school in`, (p.school || {}).switchYear, (p.school || {}).year0 + 1, (p.school || {}).year0 + 7, 1, v => `${v} (Year ${v - (p.school || {}).year0})`, v => set("school", Object.assign({}, p.school, {switchYear: v}))),
+    slider("Car replacement year (far left = none)", p.carCost > 0 ? p.carYear : 2026, 2026, 2036, 1, v => v === 2026 ? "None" : String(v), v => { if (v === 2026) set("carCost", 0); else { ltDraft = Object.assign({}, ltDraft || {}, {carCost: p.carCost || 60000}); set("carYear", v); } }),
+    slider("Car cost", p.carCost, 0, 120000, 5000, money, v => set("carCost", v)),
+    h("details", null, h("summary", null, "Starting figures"),
+      numRow(`${A}'s take-home a month`, p.aTakeHome, v => set("aTakeHome", v)), numRow(`${biz} income a month (before tax)`, p.biz, v => set("biz", v)),
+      numRow("Joint loan repayment today", p.fixedJoint, v => set("fixedJoint", v)), numRow(`${A}'s own top-up a month`, p.top, v => set("top", v)),
+      numRow("HECS owing now", p.hecs, v => set("hecs", v)), numRow("HECS added each study year", p.hecsNew, v => set("hecsNew", v))),
+    h("p", {class: "muted", style: "font-size:12px"}, `Saved for both of you. Last changed by ${base._by || "—"}${base._at ? " on " + dfmt(base._at) : ""}.`));
+  const first = sc.all[0] || {};
+  const res = h("div");
+  res.append(h("p", {class: "muted", style: "font-size:13px"}, `From ${C.mLabel(start)}, loan balance ${money(bal)} (${dfmt(loan && loan.balDate)}), rate ${p.rate}%. Today's dollars: no inflation or pay rises. Tax: resident rates from 1 July 2026, Medicare, 2025-26 HECS; accountant to confirm. Repayments stay as they are until ${p.holdUntil ? mLong(p.holdUntil) : "now"}.`));
+  res.append(h("div", {class: "tiles"},
+    tile("Loan gone", when(sc), sc.end ? `${Math.floor(months(sc) / 12)} years ${months(sc) % 12} months` : ""),
+    tile("At today's pace", when(pace), sc.end && pace.end ? `${months(pace) - months(sc)} months later` : ""),
+    tile("Interest to pay", money(sc.interest), `Minimum only: ${money(mn.interest)}`),
+    tile("Spare cash this month", money(first.free + 0), "After costs, personal money and the minimum repayment", first.free < 0)));
+  res.append(h("div", {class: "card chart"}, h("h2", null, "Loan balance, year by year"), ltChart(sc, mn, pace, p, bal),
+    h("div", {class: "legend"}, h("span", null, h("i", {style: "background:var(--accent)"}), "These choices"), h("span", null, h("i", {style: "background:var(--plan)"}), "Today's pace"), h("span", null, h("i", {style: "background:var(--bal);opacity:.6"}), "Minimum only"), h("span", null, "● Workbook plan"))));
+  res.append(splitBox(first, p, A, Bn));
+  res.append(incomeTables(sc, p, A, Bn, biz));
+  return h("div", {class: "lt"}, rail, res);
+}
+function slider(label, v, min, max, step, fmt, onSet, note){
+  const val = h("b", null, fmt(v));
+  const r = h("input", {type: "range", min, max, step, value: v, "aria-label": label});
+  r.addEventListener("input", () => { val.textContent = fmt(+r.value); });
+  r.addEventListener("change", () => onSet(+r.value));
+  return h("div", {class: "ctl"}, h("label", null, h("span", null, label), val), r, note ? h("div", {class: "note"}, note) : null);
+}
+function numRow(label, v, onSet){ return h("div", {class: "ctl"}, h("label", null, h("span", null, label), moneyInput(v, onSet))); }
+function ltChart(sc, mn, pace, p, bal){
+  const W = 900, Ht = 280, pl = 56, pr = 12, pt = 12, pb = 28;
+  const t0 = sc.all[0] ? sc.all[0].t - 1 / 12 : 2027, t1 = Math.max(...[sc, mn, pace].map(r => r.rows.length ? r.rows[r.rows.length - 1].t : t0 + 1), t0 + 2);
+  const top = Math.max(bal, ...sc.rows.map(r => r.bal)) * 1.05;
+  const X = t => pl + (t - t0) * (W - pl - pr) / (t1 - t0), Y = v => pt + (top - v) * (Ht - pt - pb) / top;
+  const g = s("svg", {viewBox: `0 0 ${W} ${Ht}`, role: "img", "aria-label": "Long-term loan balance"});
+  const step = niceStep(top);
+  for (let v = 0; v <= top; v += step){ g.append(s("line", {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: "var(--line)", "stroke-width": .6})); g.append(s("text", {x: pl - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--muted)"}, kfmt(v))); }
+  for (let y = Math.ceil(t0); y <= t1; y++) if ((t1 - t0) < 14 || y % 2 === 0) g.append(s("text", {x: X(y), y: Ht - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--muted)"}, String(y)));
+  const path = rows => `M${X(t0)},${Y(bal)}` + rows.map(r => `L${X(r.t).toFixed(1)},${Y(r.bal).toFixed(1)}`).join("");
+  g.append(s("path", {d: path(mn.rows), fill: "none", stroke: "var(--bal)", "stroke-width": 2, opacity: .6, "stroke-dasharray": "5 4"}));
+  g.append(s("path", {d: path(pace.rows), fill: "none", stroke: "var(--plan)", "stroke-width": 2}));
+  g.append(s("path", {d: path(sc.rows), fill: "none", stroke: "var(--accent)", "stroke-width": 3}));
+  for (const [y, v] of p.plan || []) if (y + 1 - 1 / 12 >= t0 && y < t1) g.append(s("circle", {cx: X(y + 1 - 1 / 12 + 1 / 12), cy: Y(v), r: 4, fill: "none", stroke: "var(--muted)", "stroke-width": 1.5}));
+  const idx = sc.rows.map((r, i) => ({i, r, v: r.bal}));
+  hover(g, idx, i => X(sc.rows[i].t), Y, q => `${MS[q.r.m]} ${q.r.y}: ${money(q.v)}${q.r.carHit ? " (car)" : ""}`, W);
+  return g;
+}
+function splitBox(r, p, A, Bn){
+  if (!r || !r.moneyIn) return h("div");
+  const parts = [["Home loan from joint money", r.pay - (r.top || 0), "var(--bal)"], ["Personal money", r.personal, "#B7791F"], ["Joint costs and school", r.living + r.school, "#2C8C8C"],
+    ["Extraordinary", r.oneoff, "#C8553D"], ["Held back for tax and HECS", r.hold, "#7A4FA3"], ["Left over", r.left, "var(--plan)"]];
+  const tot = parts.reduce((s, x) => s + Math.max(x[1], 0), 0) || 1;
+  return h("div", {class: "card"}, h("h2", null, `Where this month's money goes (${money(r.moneyIn)} in)`),
+    h("div", {class: "bar", role: "img", "aria-label": "Monthly split"}, ...parts.map(([k, v, c]) => h("span", {title: `${k}: ${money(v)}`, style: `width:${Math.max(v, 0) / tot * 100}%;background:${c}`}))),
+    h("table", null, h("tbody", null, ...parts.map(([k, v, c]) => h("tr", null, h("td", null, h("i", {style: `display:inline-block;width:10px;height:10px;background:${c};margin-right:8px`}), k), h("td", {class: "num"}, money(v)))),
+      r.short ? h("tr", null, h("td", {class: "neg"}, "Short this month"), h("td", {class: "num neg"}, money(r.short))) : null)),
+    h("p", {class: "muted", style: "font-size:12px"}, `${A}'s own top-up of ${money(r.top)} comes from personal money, so it is counted in repayments but not in this bar.`));
+}
+function incomeTables(sc, p, A, Bn, biz){
+  const y0 = sc.all[0] ? sc.all[0].y : 2027, rows = L.incomeByYear(sc, p, Math.max(y0, 2027), Math.max(y0, 2027) + 11);
+  const tbl = (title, cols) => h("details", {class: "card"}, h("summary", null, title), h("div", {class: "tbl-scroll"}, h("table", null,
+    h("thead", null, h("tr", null, ...cols.map(([k]) => h("th", {class: k === "Year" || k === "Stage" ? "" : "num"}, k)))),
+    h("tbody", null, ...rows.map(r => h("tr", null, ...cols.map(([k, f]) => h("td", {class: k === "Year" || k === "Stage" ? "" : "num"}, f(r)))))))));
+  return h("div", null,
+    tbl("Household income by year", [["Year", r => r.y], [`${Bn} net`, r => money(r.bNet)], [`${A} net`, r => money(r.aNet)], ["Tax", r => money(r.hTax)], ["HECS repaid", r => money(r.bHecs)], ["Net", r => money(r.hNet)], ["Net a month", r => money(r.hNet / 12)]]),
+    tbl(`${Bn}'s income by year`, [["Year", r => r.y], ["Stage", r => r.stage], ["Salary", r => money(r.bSalary)], [`${biz} share`, r => Math.round(r.bShare * 100) + "%"], [`${biz} $`, r => money(r.bBiz)], ["Total", r => money(r.bTotal)], ["Tax", r => money(r.bTax)], ["HECS", r => money(r.bHecs)], ["Net", r => money(r.bNet)], ["HECS left", r => money(r.hecsLeft)]]),
+    tbl(`${A}'s income by year`, [["Year", r => r.y], ["Salary (before tax)", r => money(r.aSalary)], [`${biz} $`, r => money(r.aBiz)], ["Total", r => money(r.aTotal)], ["Tax", r => money(r.aTax)], ["Net", r => money(r.aNet)], ["Net a month", r => money(r.aNet / 12)]]));
+}
+
+/* ---------- start ---------- */
+function start(){
+  if (H.test) $("#testflag").hidden = false;
+  side = localStorage.getItem("numbat-household-side"); if (!["mine", "joint", "all"].includes(side)) side = "all";
+  document.querySelectorAll("#sides button").forEach(b => b.addEventListener("click", () => { side = b.dataset.side; localStorage.setItem("numbat-household-side", side); rebuild(); render(); }));
+  $("#signout").addEventListener("click", () => H.signOut());
+  parseRoute();
+  window.addEventListener("hashchange", () => { parseRoute(); render(); if (route.view !== "spending") scrollTo(0, 0); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && D && !H.test) refresh(true); });
+  window.addEventListener("online", () => refresh(true));
+  refresh(true);
+}
+window.NumbatApp = {start, _test: {mdToHtml, htmlToMd}};
+})();
