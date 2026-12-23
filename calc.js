@@ -17,7 +17,10 @@ function windowMonths(today, back = 6, ahead = 12){
   let last = addM(cur, ahead);
   last = `${fyOf(last)}-06`;
   const out = []; for (let m = first; m <= last; m = addM(m, 1)) out.push(m);
-  return {cur, first, last, months: out};
+  // share of the current month still to come, counting today (23 Dec 2026: day-to-day lines no longer assume the whole month is still to come)
+  const d = new Date(String(today).slice(0, 10) + "T00:00:00"), dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  const restShare = isNaN(dim) ? 1 : (dim - d.getDate() + 1) / dim;
+  return {cur, first, last, months: out, restShare};
 }
 
 /* Which owners a view shows: "mine" (the signed-in person's own side), "joint", or "all" (both).
@@ -73,7 +76,7 @@ function lineMonths(line, X, W){
     if (bills && m === W.cur && bills.get(m) && bills.get(m).late){ fc = bills.get(m).amount + (b && b.kind !== "known" && b.kind !== "off" ? b.amount : 0); late = true; }
     const act = a ? a.amount : 0;
     let left = 0;                                                       // still to come, for the balance line
-    if (m === W.cur) left = Math.max(fc - act, 0);
+    if (m === W.cur) left = b && b.kind === "run_rate" ? Math.round(fc * (W.restShare ?? 1)) : Math.max(fc - act, 0);
     else if (m > W.cur) left = fc;
     rows.push({m, kind: b ? b.kind : null, budget: b ? b.amount : 0, forecast: fc, actual: act, n: a ? a.n : 0,
                lastYear: ly ? ly.amount : 0, left, late, outlook: m < W.cur ? act : m === W.cur ? act + left : fc});

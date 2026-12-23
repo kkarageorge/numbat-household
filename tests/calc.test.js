@@ -36,12 +36,14 @@ const B = C.build(D, "joint");
 t("joint side never includes kk lines or kk cash", () => {
   assert.ok(!B.lines.some(l => l.owner === "kk")); assert.equal(B.cashNow, 5000);
 });
-t("this month = paid so far + rest of forecast", () => {
+t("this month: a run-rate line counts only the days left (22 of 31 on 10 Dec); a decided line counts the rest of its forecast", () => {
   const g = B.lines.find(l => l.id === 2).rows.find(r => r.m === "2026-12");
-  assert.equal(g.actual, 300); assert.equal(g.left, 700); assert.equal(g.outlook, 1000); assert.equal(g.lastYear, 900);
+  assert.equal(g.actual, 300); assert.equal(g.left, 710); assert.equal(g.outlook, 1010); assert.equal(g.lastYear, 900);
+  const h = C.build(D, "mine").lines.find(l => l.id === 5).rows.find(r => r.m === "2026-12");
+  assert.equal(h.left, 50); assert.equal(h.outlook, 100);
 });
-t("balance line: Dec = 5000 + 6000 - 700 groceries - 2000 insurance - 400 late rates; info-only interest left out", () => {
-  assert.equal(B.bal[0].end, 5000 + 6000 - 700 - 2000 - 400);
+t("balance line: Dec = 5000 + 6000 - 710 groceries - 2000 insurance - 400 late rates; info-only interest left out", () => {
+  assert.equal(B.bal[0].end, 5000 + 6000 - 710 - 2000 - 400);
 });
 t("switched-on plan lowers Feb, switched-off plan ignored", () => {
   const feb = B.bal.find(b => b.m === "2027-02"), mar = B.bal.find(b => b.m === "2027-03");
