@@ -59,6 +59,21 @@ t("mortgage payoff and minimum repayment", () => {
   const p = C.payoff(100000, 6, m, "2026-12"); assert.equal(p.months, 120);
   assert.equal(C.payoff(100000, 6, 400, "2026-12").months, Infinity);
 });
+t("subscription checker: steady monthly payee found, price rise and stop flagged, shopping and transfers left out", () => {
+  const day = 864e5, t0 = new Date("2026-12-23T00:00:00").getTime(), d = n => new Date(t0 - n * day).toISOString().slice(0, 10);
+  const tx = [];
+  for (let k = 0; k < 10; k++) tx.push([k, d(3 + k * 30), k === 0 ? -24 : -20, "V1234 01/12 STREAMCO.COM SYDNEY AUS", 1, 5, "rule", false]);
+  for (let k = 0; k < 6; k++) tx.push([100 + k, d(80 + k * 30), -9.5, "CLOUDBOX", 1, 5, "rule", false]);
+  for (let k = 0; k < 40; k++) tx.push([200 + k, d(k * 3), -(30 + (k * 53) % 200), "BIGSHOP " + k, 1, 5, "rule", false]);
+  for (let k = 0; k < 8; k++) tx.push([300 + k, d(k * 30), -500, "ONLINE 123 Linked Acc Trns", 1, null, "rule", false]);
+  for (let k = 0; k < 8; k++) tx.push([400 + k, d(k * 30), -800, "SAVINGS MOVE", 1, null, "pair", true]);
+  const r = C.findRecurring(tx, "2026-12-23");
+  const s = r.find(x => x.key === "STREAMCO");
+  assert.ok(s); assert.equal(s.rhythm, "Monthly"); assert.equal(s.usual, 20); assert.equal(Math.round(s.yearly), 288); assert.ok(s.flags.includes("up"));
+  const c = r.find(x => x.key === "CLOUDBOX"); assert.ok(c && c.flags.includes("stopped") && c.yearly === 0);
+  assert.ok(!r.some(x => /BIGSHOP|ONLINE|LINKED|SAVINGS/.test(x.key)));
+  assert.equal(C.findRecurring(tx, "2026-12-23", line => line === 5).length, 0);
+});
 t("allowance splits what is left in two", () => {
   const a = C.allowance(B, {taxHold: 1000, payKeys: ["j_pay"], skipKeys: []}); assert.equal(a.left, 6000 - 1000 - (1000 + 2000 + 400)); assert.equal(a.each, a.left / 2);
 });

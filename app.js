@@ -34,7 +34,7 @@ const setting = k => (D && D.settings && D.settings[k]) || {};
 
 function parseRoute(){
   const [v, qs] = location.hash.replace(/^#/, "").split("?");
-  route = {view: ["overview","spending","transactions","plans","mortgage","longterm"].includes(v) ? v : "overview", q: Object.fromEntries(new URLSearchParams(qs || ""))};
+  route = {view: ["overview","spending","transactions","subscriptions","plans","mortgage","longterm"].includes(v) ? v : "overview", q: Object.fromEntries(new URLSearchParams(qs || ""))};
 }
 function go(view, q){ const qs = new URLSearchParams(q || {}).toString(); location.hash = view + (qs ? "?" + qs : ""); }
 
@@ -69,7 +69,7 @@ function render(){
   $("#who").textContent = `Signed in as ${D.me.name} (${H.email() || ""})`;
   stamp(); notices();
   const m = $("#main"), keep = scrollKeep();
-  const fn = {overview, spending, transactions, plans, mortgage, longterm}[route.view];
+  const fn = {overview, spending, transactions, subscriptions, plans, mortgage, longterm}[route.view];
   m.replaceChildren(fn());
   keep();
 }
@@ -414,6 +414,58 @@ function txTable(rows, lmap, amap, visLines, readOnly){
       h("td", {class: "hide-sm"}, a ? a.label : h("span", {class: "muted"}, "Other account")), h("td", {class: "num" + (amt < 0 ? "" : " pos")}, money2(+amt)), h("td", null, cell)));
   }
   t.append(tb); return h("div", {class: "tbl-scroll"}, t);
+}
+
+/* ---------- Subscriptions (23 Dec 2026) ---------- */
+let subSort = {k: "yearly", dir: -1}, subShowIgnored = false;
+const subKey = o => o === "joint" ? "subsjoint" : "subsmine";   // settings keys are shared by name, so one per side
+function subsIgnored(){ const out = new Set(); for (const k of ["subsjoint", "subsmine"]) for (const x of (setting(k).ignore || [])) out.add(x); return out; }
+function subscriptions(){
+  const lmap = linesById(), amap = acctById(), owners = C.sideOwners(side, D.me.side);
+  const skip = id => { const l = lmap.get(id); return !!l && (l.grp === "Allowances" || l.grp === "Food" || /mortgage|loan/i.test(l.name)); };
+  const vis = D.txns.filter(t => { const l = lmap.get(t[5]); return l ? owners.includes(l.owner) : t[4] != null && owners.includes((amap.get(t[4]) || {}).owner); });
+  const all = C.findRecurring(vis, D.today, skip);
+  const ign = subsIgnored();
+  const ownerOf = r => (lmap.get(r.line) || {}).owner || (amap.get(r.acct) || {}).owner || "joint";
+  const toggle = (r, on) => { const o = ownerOf(r) === "joint" ? "joint" : D.me.side, k = subKey(o), cur = new Set(setting(k).ignore || []);
+    on ? cur.add(r.key) : cur.delete(r.key); change("settingSave", {owner: o, key: k, value: {ignore: [...cur].sort()}}); };
+  const rows = all.filter(r => !ign.has(r.key)), hidden = all.filter(r => ign.has(r.key));
+  const live = rows.filter(r => !r.flags.includes("stopped")), look = rows.filter(r => r.flags.length);
+  const yr = live.reduce((t, r) => t + r.yearly, 0);
+  const box = h("div");
+  box.append(asOf());
+  box.append(h("div", {class: "card"}, h("h2", null, "Regular payments"),
+    h("p", null, `${live.length} regular payments found, about ${money(yr)} a year (${money(yr / 12)} a month). `,
+      look.length ? h("strong", null, `${look.length} need a look.`) : "Nothing needs a look."),
+    h("p", {class: "muted", style: "font-size:13px"}, "Found from the last 13 months of bank data: the same payee, a steady amount, on a steady rhythm. Groceries, eating out, allowances and the mortgage are left out. A payment can look stopped when a card is replaced, until the new card has a few months of history.")));
+  const cols = [["payee", "Payee"], ["rhythm", "How often"], ["last", "Latest", true], ["yearly", "A year", true], ["lastDate", "Last paid"], ["next", "Next expected"], ["line", "Line"], ["flags", "Check"]];
+  const val = (r, k) => k === "line" ? ((lmap.get(r.line) || {}).name || "") : k === "flags" ? r.flags.length : k === "rhythm" ? r.every : r[k];
+  const sorted = [...rows].sort((a, b) => { const x = val(a, subSort.k), y = val(b, subSort.k); return (x < y ? -1 : x > y ? 1 : 0) * subSort.dir; });
+  const t = h("table", null, h("thead", null, h("tr", null, ...cols.map(([k, lbl, num]) => h("th", {class: (num ? "num " : "") + (["rhythm","lastDate","next","line"].includes(k) ? "hide-sm" : ""), style: "cursor:pointer", "aria-sort": subSort.k === k ? (subSort.dir > 0 ? "ascending" : "descending") : "none",
+    onclick: () => { subSort = subSort.k === k ? {k, dir: -subSort.dir} : {k, dir: num ? -1 : 1}; render(); }}, lbl + (subSort.k === k ? (subSort.dir > 0 ? " ▲" : " ▼") : ""))), h("th", null, ""))));
+  const tb = h("tbody");
+  for (const r of sorted){
+    const chips = [];
+    if (r.flags.includes("up")) chips.push(h("span", {class: "kind late"}, `Up from ${money2(r.prev)}`));
+    if (r.flags.includes("stopped")) chips.push(h("span", {class: "kind"}, "Not seen lately"));
+    if (r.flags.includes("new")) chips.push(h("span", {class: "kind"}, "New"));
+    const l = lmap.get(r.line);
+    tb.append(h("tr", null,
+      h("td", {class: "payee sub"}, h("a", {href: "#transactions?" + new URLSearchParams({q: r.key.split(" ")[0].toLowerCase()})}, r.key), h("div", {class: "how"}, `${r.rhythm} · ${r.count} payments`)),
+      h("td", {class: "hide-sm"}, r.rhythm), h("td", {class: "num"}, money2(r.last)), h("td", {class: "num"}, r.yearly ? money(r.yearly) : "—"),
+      h("td", {class: "hide-sm"}, dfmt(r.lastDate)), h("td", {class: "hide-sm"}, r.flags.includes("stopped") ? "—" : dfmt(r.next)),
+      h("td", {class: "hide-sm"}, l ? l.name : h("span", {class: "muted"}, "Not sorted yet")),
+      h("td", null, ...chips), h("td", null, h("button", {class: "btn quiet", title: "Not a subscription: hide it from this list", onclick: () => toggle(r, true)}, "Hide"))));
+  }
+  t.append(tb);
+  box.append(rows.length ? h("div", {class: "card", style: "padding:0"}, h("div", {class: "tbl-scroll"}, t)) : h("div", {class: "card"}, "No regular payments found yet."));
+  if (hidden.length){
+    const d = h("details", {class: "card"}, h("summary", null, `${hidden.length} hidden as not a subscription`),
+      h("table", null, h("tbody", null, ...hidden.map(r => h("tr", null, h("td", null, r.key), h("td", null, r.rhythm), h("td", {class: "num"}, money2(r.usual)), h("td", null, h("button", {class: "btn quiet", onclick: () => toggle(r, false)}, "Show it again")))))));
+    if (subShowIgnored) d.open = true; d.addEventListener("toggle", () => { subShowIgnored = d.open; });
+    box.append(d);
+  }
+  return box;
 }
 
 /* ---------- Big plans ---------- */

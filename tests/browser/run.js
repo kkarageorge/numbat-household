@@ -9,7 +9,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   r.writeHead(200, {"content-type": types[path.extname(f)] || "text/plain"}); fs.createReadStream(f).pipe(r); }).listen(8765);
 (async () => {
   const b = await chromium.launch(); const errors = []; let fails = 0;
-  const views = ["overview", "spending?line=4", "spending?line=7", "transactions", "plans", "mortgage", "longterm"];
+  const views = ["overview", "spending?line=4", "spending?line=7", "transactions", "subscriptions", "plans", "mortgage", "longterm"];
   for (const [w, hgt] of [[384, 800], [720, 900], [1360, 900]]) for (const scheme of ["light", "dark"]) for (const who of ["kk", "b"]) {
     if (who === "b" && (scheme === "dark" || w === 720)) continue;
     const ctx = await b.newContext({viewport: {width: w, height: hgt}, colorScheme: scheme}); const pg = await ctx.newPage();
@@ -37,6 +37,10 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   await pg.click("h2"); await pg.waitForTimeout(300);
   const rat = await pg.evaluate(() => window.__calls.filter(c => c[0] === "hh_save" && "rat" in c[1].p).map(c => c[1].p.rat));
   console.log("rationale saved as:", JSON.stringify(rat));
+  await pg.goto("http://localhost:8765/?who=kk#subscriptions"); await pg.waitForSelector("main table");
+  { const txt = await pg.textContent("main"); if (!/STREAMFLIX/.test(txt) || !/Up from \$18\.99/.test(txt)) { fails++; console.log("subscriptions: STREAMFLIX or its price rise missing"); }
+    await pg.click("main tr:has-text('STREAMFLIX') button:has-text('Hide')"); await pg.waitForSelector("details:has-text('hidden as not a subscription')");
+    const after = await pg.textContent("main table tbody"); if (/STREAMFLIX/.test(after)) { fails++; console.log("subscriptions: hide did not work"); } else console.log("subscriptions: found, price rise flagged, hide works"); }
   await pg.goto("http://localhost:8765/?who=kk#plans"); await pg.waitForSelector(".switch");
   const before = await pg.textContent(".tiles .tile .val"); await pg.click(".switch"); await pg.waitForTimeout(300);
   const after = await pg.textContent(".tiles .tile .val"); console.log("lowest point with plan on/off:", before, "->", after);

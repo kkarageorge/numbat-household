@@ -164,6 +164,57 @@ function payoff(balance, ratePct, monthly, fromMonth, maxMonths = 600){
 }
 function minRepayment(limit, ratePct, months){ const r = ratePct / 100 / 12; return limit * r / (1 - Math.pow(1 + r, -months)); }
 
-const api = {ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, build, allowance, payoff, minRepayment};
+/* Subscription checker (23 Dec 2026). Finds payments that repeat on a steady rhythm from the same payee.
+   txns rows: [id, date, amount, payee, acct, line, how, own]. Only money out, never moves between our own accounts.
+   skipLine(lineId) -> true leaves a line out (allowances, mortgage). Returns one row per payee, newest first. */
+function payeeKey(p){
+  const words = String(p || "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").split(/\s+/)
+    .filter(w => w && !/\d/.test(w) && w.length > 1 && !["AUS","AU","AUSTRALIA","PTY","LTD","THE","COM","WWW","HTTPS","SYDNEY","SYDN","MELBOURNE","PERTH","NORTH","SURRY","HILLS","INTERNET","ONLINE"].includes(w));
+  return words.slice(0, 3).join(" ");
+}
+const RHYTHMS = [["Weekly", 7, 2, 52], ["Fortnightly", 14, 3, 26], ["Monthly", 30.4, 5, 12], ["Every 2 months", 61, 8, 6], ["Quarterly", 91, 12, 4], ["Every 6 months", 182, 20, 2], ["Yearly", 365, 30, 1]];
+function findRecurring(txns, today, skipLine = () => false){
+  const t0 = new Date(String(today).slice(0, 10) + "T00:00:00").getTime(), day = 864e5;
+  const groups = new Map();
+  for (const [id, date, amt, payee, acct, line, how, own] of txns || []){
+    if (!(amt < 0) || own || how === "pair" || how === "loan" || skipLine(line) || /^ONLINE\s/i.test(payee || "")) continue;   // ONLINE = bank transfers
+    const k = payeeKey(payee); if (!k) continue;
+    const t = new Date(String(date).slice(0, 10) + "T00:00:00").getTime();
+    if (t0 - t > 400 * day) continue;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push({id, t, date: String(date).slice(0, 10), amt: -amt, payee, acct, line});
+  }
+  const med = a => { const b = [...a].sort((x, y) => x - y), n = b.length; return n ? (n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2) : 0; };
+  const out = [];
+  for (const [key, list] of groups){
+    // one payment a day at most per payee: same-day splits are one charge
+    const byDay = new Map(); for (const x of list){ const o = byDay.get(x.date); if (o) o.amt += x.amt; else byDay.set(x.date, {...x}); }
+    const pays = [...byDay.values()].sort((a, b) => a.t - b.t);
+    if (pays.length < 3) continue;
+    const gaps = pays.slice(1).map((p, i) => (p.t - pays[i].t) / day);
+    const g = med(gaps);
+    const r = RHYTHMS.find(([, d, tol]) => Math.abs(g - d) <= tol); if (!r) continue;
+    const [label, every, tol, perYear] = r;
+    const onBeat = gaps.filter(x => Math.abs(x - every) <= tol * 1.5).length;
+    if (onBeat < Math.max(2, Math.ceil(gaps.length * 0.6))) continue;
+    const amts = pays.map(p => p.amt), usual = med(amts.slice(-4));
+    // steady amounts: most payments within 25% of the usual one (subscriptions, not shopping)
+    if (amts.filter(a => Math.abs(a - usual) <= 0.25 * usual).length < Math.ceil(amts.length * 0.6)) continue;
+    if (label === "Weekly" && usual > 500) continue;
+    const last = pays[pays.length - 1], prev = pays[pays.length - 2];
+    const next = last.t + every * day, overdue = (t0 - next) / day;
+    if (overdue > 120) continue;                                        // long gone: not worth listing
+    const flags = [];
+    if (overdue > Math.max(tol * 2, 10)) flags.push("stopped");
+    if (last.amt > prev.amt * 1.05 && last.amt - prev.amt >= 1) flags.push("up");
+    if ((t0 - pays[0].t) / day < every * 3.5 && pays.length <= 3) flags.push("new");
+    out.push({key, payee: last.payee, rhythm: label, every, usual, last: last.amt, prev: prev.amt, lastDate: last.date,
+              next: new Date(next).toISOString().slice(0, 10), yearly: flags.includes("stopped") ? 0 : (flags.includes("up") ? last.amt : usual) * perYear,
+              count: pays.length, line: last.line, acct: last.acct, flags, pays});
+  }
+  return out.sort((a, b) => b.yearly - a.yearly);
+}
+
+const api = {ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, build, allowance, payoff, minRepayment, payeeKey, findRecurring};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);

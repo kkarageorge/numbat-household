@@ -31,6 +31,11 @@
     if (WHO === "kk" && d % 6 === 0) txns.push([tid++, ds, -45, "HOBBY SHOP " + d, 201, 22, "rule", false]);
     if (d % 30 === 3) txns.push([tid++, ds, -3000, "ONLINE TRANSFER", 101, WHO === "kk" ? 21 : 8, "pair", true]);
   }
+  // made-up subscriptions: one monthly with a price rise, one that stopped two months ago
+  for (let k = 0; k < 12; k++){
+    txns.push([tid++, ymd(new Date(today - (5 + k * 30.4) * 864e5)), k === 0 ? -22.99 : -18.99, "STREAMFLIX.COM MELBOURNE", 102, 11, "rule", false]);
+    if (k >= 2) txns.push([tid++, ymd(new Date(today - (10 + k * 30.4) * 864e5)), -9.5, "CLOUDBOX STORAGE", 102, 10, "unsorted", false]);
+  }
   const accounts = [{id: 101, label: "Joint everyday", owner: "joint", role: "cash", bal: 8200, balDate: ymd(today)}, {id: 102, label: "Joint card", owner: "joint", role: "card", bal: -1200, balDate: ymd(today)},
     {id: 103, label: "Home loan", owner: "joint", role: "loan", bal: -400000, balDate: ymd(today)}].concat(WHO === "kk" ? [{id: 201, label: "My everyday", owner: "kk", role: "cash", bal: 2500, balDate: ymd(today)}] : []);
   let plans = [{id: "p1", owner: "joint", name: "New fence", m: mAdd(cur, 3) + "-01", amount: 6000, on: true, note: ""}];
@@ -49,6 +54,7 @@
     async rpc(fn, args){ window.__calls.push([fn, args]); await new Promise(r => setTimeout(r, 20));
       if (fn === "hh_load" || fn === "hh_test") return {data: load(), error: null};
       if (fn === "hh_plan_save"){ const p = args.p; const i = plans.findIndex(x => x.id === p.id); const row = Object.assign({}, p, {id: p.id || "p" + Date.now()}); if (i >= 0) plans[i] = row; else plans.push(row); }
+      if (fn === "hh_setting_save"){ settings[args.p.key] = Object.assign({}, args.p.value); }
       if (fn === "hh_save"){ for (const mm of args.p.months){ const b = budget.find(x => x[0] === args.p.line && x[1] === mm.m); if (b){ b[2] = mm.amount; b[3] = mm.kind; } } }
       return {data: {ok: true}, error: null}; }}; }};
 })();
