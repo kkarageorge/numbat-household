@@ -73,7 +73,9 @@ function render(){
   m.replaceChildren(fn());
   keep();
 }
-function scrollKeep(){ const l = document.querySelector(".list"); const top = l ? l.scrollTop : 0; return () => { const n = document.querySelector(".list"); if (n) n.scrollTop = top; }; }
+function scrollKeep(){ const l = document.querySelector(".list"), d = document.querySelector(".detail"); const top = l ? l.scrollTop : 0, dTop = d ? d.scrollTop : 0, dLine = d ? d.dataset.line : null;
+  // the line detail scrolls on its own on wide screens (from the business tool, 22-Dec-2026): keep its place when the same line re-renders
+  return () => { const n = document.querySelector(".list"); if (n) n.scrollTop = top; const nd = document.querySelector(".detail"); if (nd && nd.dataset.line === dLine) nd.scrollTop = dTop; }; }
 function notices(){
   const n = []; const days = D.synced ? (Date.now() - new Date(D.synced)) / 864e5 : 99;
   if (days > 2) n.push(h("div", {class: "banner err"}, `Bank data is ${Math.floor(days)} days old (last sync ${dfmt(String(D.synced).slice(0, 10))}). Figures after that date are missing.`));
@@ -101,7 +103,7 @@ function overview(){
                                      h("div", {class: "card"}, h("h2", null, "Bills due in the next 30 days"), upcomingTable())));
   return f;
 }
-function tile(lbl, val, sub, bad){ return h("div", {class: "tile"}, h("div", {class: "lbl"}, lbl), h("div", {class: "val" + (bad ? " neg" : "")}, val), h("div", {class: "sub"}, sub)); }
+function tile(lbl, val, sub, bad){ return h("div", {class: "tile"}, h("div", {class: "lbl"}, lbl), h("div", {class: "val" + (bad ? " neg" : "")}, val), sub ? h("div", {class: "sub"}, sub) : null); }
 
 function pastBalances(){
   // Work back from today's balance: each earlier month-end = later balance less that month's actual net.
@@ -191,9 +193,8 @@ function spending(){
   }
   list.append(h("div", {style: "padding:12px 8px"}, h("button", {class: "btn", onclick: addLine}, "+ Add a line"), " ",
     h("button", {class: "btn quiet", onclick: () => go("spending", Object.assign({}, route.q, {retired: route.q.retired ? "" : "1"}))}, route.q.retired ? "Hide retired lines" : "Show retired lines")));
-  const det = h("div", {class: "detail"});
-  if (!sel) det.append(h("div", {class: "card"}, h("p", null, "Pick a line on the left to see its months, what was actually spent and last year."),
-    h("p", {class: "muted"}, "Lines in the accent colour have not been reviewed yet.")));
+  const det = h("div", {class: "detail", "data-line": sel ? String(sel.id) : ""});
+  if (!sel) det.append(h("div", {class: "card"}, h("p", null, "Pick a line on the left.")));
   else det.append(lineDetail(sel));
   wrap.append(list, det);
   return h("div", null, asOf(), wrap);
@@ -220,9 +221,9 @@ function lineDetail(l){
     h("div", {style: "text-align:right"}, h("div", {class: "reviewed" + (l.reviewedAt ? "" : " unrev")}, l.reviewedAt ? `Last Reviewed ${dfmt(l.reviewedAt)} by ${l.reviewedBy}` : "Not reviewed"),
       h("button", {class: "btn", style: "margin-top:4px", onclick: () => change("review", {line: l.id})}, "Mark reviewed"))));
   c.append(h("div", {class: "tiles", style: "grid-template-columns:repeat(3,1fr);margin:12px 0"},
-    tile("This year (forecast)", money(l.fyForecast), "Actual so far plus forecast to 30 June"),
-    tile("Next 12 months", money(l.next12), "Forecast"),
-    tile("Last year", money(l.rows.filter(r => C.fyOf(r.m) === C.fyOf(B.W.cur)).reduce((s, r) => s + r.lastYear, 0)), "Same months a year earlier")));
+    tile("This year (forecast)", money(l.fyForecast)),
+    tile("Next 12 months", money(l.next12)),
+    tile("Last year", money(l.rows.filter(r => C.fyOf(r.m) === C.fyOf(B.W.cur)).reduce((s, r) => s + r.lastYear, 0)))));
   c.append(monthTable(l));
   // Rationale sits straight under the month table
   c.append(h("h3", {style: "margin-top:16px"}, "Why this forecast"));
