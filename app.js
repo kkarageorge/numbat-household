@@ -405,7 +405,9 @@ function txTable(rows, lmap, amap, visLines, readOnly){
     else {
       const sel = h("select", {"aria-label": "Line"}, h("option", {value: "", selected: how !== "override"}, how === "override" ? "Back to the rules" : "(as the rules sort it)"),
         h("option", {value: "own", selected: own && how === "override"}, "Move between our accounts"),
-        ...visLines.filter(l => !l.retired && (amt < 0 ? l.dir === "out" : l.dir === "in") || l.id === line).map(l => h("option", {value: l.id, selected: l.id === line}, l.name + (side === "all" ? ` (${ownerLabel(l.owner)})` : ""))));
+        ...visLines.filter(l => !l.retired && (amt < 0 ? l.dir === "out" : l.dir === "in") || l.id === line).map(l => h("option", {value: l.id, selected: l.id === line}, l.name + (side === "all" ? ` (${ownerLabel(l.owner)})` : ""))),
+        // 26 Dec 2026: a refund goes back on the spending line it came from (and a repayment of money in on its line)
+        h("optgroup", {label: amt > 0 ? "Refund of spending" : "Money in given back"}, ...visLines.filter(l => !l.retired && (amt < 0 ? l.dir === "in" : l.dir === "out") && l.id !== line).map(l => h("option", {value: l.id}, l.name + (side === "all" ? ` (${ownerLabel(l.owner)})` : "")))));
       const always = h("label", {class: "how", style: "display:block"}, h("input", {type: "checkbox"}), " always do this for this payee");
       sel.addEventListener("change", () => change("setLine", {txn: id, line: /^\d+$/.test(sel.value) ? +sel.value : null, own: sel.value === "own", always: always.querySelector("input").checked}));
       cell = h("div", null, sel, always, h("div", {class: "how"}, HOW[how] || ""));
