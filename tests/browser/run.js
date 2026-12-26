@@ -41,12 +41,27 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   { const txt = await pg.textContent("main"); if (!/STREAMFLIX/.test(txt) || !/Up from \$18\.99/.test(txt)) { fails++; console.log("subscriptions: STREAMFLIX or its price rise missing"); }
     await pg.click("main tr:has-text('STREAMFLIX') button:has-text('Hide')"); await pg.waitForSelector("details:has-text('hidden as not a subscription')");
     const after = await pg.textContent("main table tbody"); if (/STREAMFLIX/.test(after)) { fails++; console.log("subscriptions: hide did not work"); } else console.log("subscriptions: found, price rise flagged, hide works"); }
-  await pg.goto("http://localhost:8765/?who=kk#plans"); await pg.waitForSelector(".switch");
-  const before = await pg.textContent(".tiles .tile .val"); await pg.click(".switch"); await pg.waitForTimeout(300);
-  const after = await pg.textContent(".tiles .tile .val"); console.log("lowest point with plan on/off:", before, "->", after);
-  await pg.goto("http://localhost:8765/?who=kk#mortgage"); await pg.waitForSelector("input.money");
-  await pg.fill("input.money", "500"); await pg.keyboard.press("Tab"); await pg.waitForTimeout(200);
-  console.log("mortgage what-if:", (await pg.textContent("main .card p")).slice(0, 160));
+  await pg.goto("http://localhost:8765/?who=kk#plans"); await pg.waitForSelector(".sctab");
+  { const jsw = pg.locator("#oneoffs + div .switch").first();
+    if (!(await jsw.isDisabled())) { fails++; console.log("PLANS: joint switch should need Edit first"); }
+    await pg.click(".scacts button:has-text('Edit')");
+    const before = await pg.locator("#oneoffs + div .tiles .tile .val").nth(2).textContent(); await pg.locator("#oneoffs + div .switch").first().click(); await pg.waitForTimeout(200);
+    const after = await pg.locator("#oneoffs + div .tiles .tile .val").nth(2).textContent(); console.log("plans switched on, before/after:", before, "->", after);
+    const ex = pg.locator("#loan + div input.money").first(); await ex.fill("500"); await pg.keyboard.press("Tab"); await pg.waitForTimeout(200);
+    console.log("mortgage what-if:", (await pg.textContent("#loan + div .card p")).slice(0, 160));
+    await pg.click(".scacts button:has-text('Save')"); await pg.waitForTimeout(300);
+    const saved = await pg.evaluate(() => window.__calls.filter(c => c[0] === "hh_setting_save" || c[0] === "hh_plan_save").map(c => c[0]));
+    if (!saved.includes("hh_setting_save")) { fails++; console.log("PLANS: Base Case save did not store the extra repayment", JSON.stringify(saved)); }
+    await pg.click(".scacts button:has-text('Duplicate')"); await pg.waitForSelector(".scacts input");
+    await pg.fill(".scacts input", "Pay off by 2035"); await pg.click(".scacts button:has-text('Save')"); await pg.waitForSelector(".sctab:has-text('Pay off by 2035')");
+    console.log("scenario tabs:", (await pg.locator(".sctab").allTextContents()).join(" | "));
+    await pg.click(".scacts button:has-text('Delete')"); await pg.click(".scacts button:has-text('Yes, delete')"); await pg.waitForTimeout(300);
+    if ((await pg.locator(".sctab").count()) !== 1) { fails++; console.log("PLANS: delete did not remove the scenario"); } else console.log("scenarios: edit, save, duplicate, rename, delete work"); }
+  await pg.goto("http://localhost:8765/?who=kk#spending"); await pg.waitForSelector(".fold.own-h");
+  { const n0 = await pg.locator(".list button.ln").count(); await pg.locator(".fold.own-h").first().click(); await pg.waitForTimeout(150);
+    const n1 = await pg.locator(".list button.ln").count(); await pg.locator(".fold.grp-h").first().click(); await pg.waitForTimeout(150);
+    const n2 = await pg.locator(".list button.ln").count();
+    if (!(n1 < n0 && n2 < n1)) { fails++; console.log("SPENDING: folding did not hide lines", n0, n1, n2); } else console.log(`spending folds: ${n0} -> ${n1} (Joint folded) -> ${n2} (a category folded)`); }
   await pg.goto("http://localhost:8765/?test=1&who=kk#overview"); await pg.waitForSelector(".tiles");
   if (!(await pg.isVisible("#testflag"))) { fails++; console.log("TEST MODE: no label"); }
   await ctx.close(); await b.close(); srv.close();

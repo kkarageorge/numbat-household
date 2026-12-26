@@ -97,6 +97,10 @@ tr.total td{font-weight:700}
 /* spending: list beside detail */
 .split{display:grid;grid-template-columns:340px 1fr;gap:16px;align-items:start}
 .list{position:sticky;top:calc(var(--hdr) + 12px);max-height:calc(100vh - var(--hdr) - 24px);overflow-y:auto;overscroll-behavior:contain;padding:8px}
+.list .fold{display:flex;justify-content:space-between;gap:8px;width:100%;border:0;background:none;font:inherit;color:var(--fg);cursor:pointer;text-align:left;border-radius:6px}
+.list .fold:hover{background:var(--cell)}
+.list .fold.own-h{font-size:16px;font-weight:700;padding:10px 8px;margin-top:6px;background:var(--cell)}
+.list .fold.grp-h{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:8px 8px 4px}
 .list .grp{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:12px 8px 4px}
 .list .dir{font-size:15px;font-weight:700;margin:8px 8px 0}
 .list button.ln{display:flex;justify-content:space-between;gap:8px;width:100%;border:0;background:none;padding:7px 8px;border-radius:6px;cursor:pointer;text-align:left;border-left:3px solid transparent}
@@ -111,6 +115,15 @@ tr.total td{font-weight:700}
   .detail .tbl-scroll{overflow:visible}
   .detail th{top:-16px;padding-top:22px;z-index:2;box-shadow:inset 0 -1px 0 var(--line)}
 }
+/* Plans page: scenario tabs, then the three sections */
+.sctabs{display:flex;gap:2px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.sctab{border:0;background:none;font:inherit;color:var(--fg);padding:8px 12px;border-bottom:3px solid transparent;cursor:pointer;margin-bottom:-1px}
+.sctab[aria-selected="true"]{border-bottom-color:var(--accent);font-weight:700}
+.sctab:disabled{color:var(--muted);cursor:default}
+.scacts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.scacts input{min-width:200px}
+h2.sec{font-size:18px;margin:28px 0 10px}
+.switch:disabled{opacity:.55;cursor:default}
 .detail-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
 .reviewed{font-size:13px;color:var(--muted)}
 .reviewed.unrev{color:var(--accent);font-weight:700}
@@ -177,7 +190,7 @@ footer{padding:24px 0;text-align:center;font-size:13px;color:var(--muted)}
     <div class="brand"><img src="icons/icon.svg" alt=""><span>Numbat</span></div>
     <nav class="tabs" aria-label="Screens">
       <a href="#overview">Overview</a><a href="#spending">Spending</a><a href="#transactions">Transactions</a><a href="#subscriptions">Subscriptions</a>
-      <a href="#plans">Big plans</a><a href="#mortgage">Mortgage</a><a href="#longterm">Long-term</a>
+      <a href="#plans">Plans</a>
     </nav>
     <div class="sides" id="sides" role="group" aria-label="Whose money" hidden>
       <button type="button" data-side="mine">Mine</button><button type="button" data-side="joint">Joint</button><button type="button" data-side="all">All</button>

@@ -34,7 +34,8 @@ const setting = k => (D && D.settings && D.settings[k]) || {};
 
 function parseRoute(){
   const [v, qs] = location.hash.replace(/^#/, "").split("?");
-  route = {view: ["overview","spending","transactions","subscriptions","plans","mortgage","longterm"].includes(v) ? v : "overview", q: Object.fromEntries(new URLSearchParams(qs || ""))};
+  route = {view: ["overview","spending","transactions","subscriptions","plans"].includes(v) ? v : "overview", q: Object.fromEntries(new URLSearchParams(qs || ""))};
+  if (v === "mortgage" || v === "longterm"){ route.view = "plans"; route.sec = v === "mortgage" ? "loan" : "longterm"; }   // old links (KK 26-Dec-2026: three pages merged)
 }
 function go(view, q){ const qs = new URLSearchParams(q || {}).toString(); location.hash = view + (qs ? "?" + qs : ""); }
 
@@ -69,9 +70,10 @@ function render(){
   $("#who").textContent = `Signed in as ${D.me.name} (${H.email() || ""})`;
   stamp(); notices();
   const m = $("#main"), keep = scrollKeep();
-  const fn = {overview, spending, transactions, subscriptions, plans, mortgage, longterm}[route.view];
+  const fn = {overview, spending, transactions, subscriptions, plans}[route.view];
   m.replaceChildren(fn());
   keep();
+  if (route.sec){ const t = document.getElementById(route.sec); route.sec = null; if (t) t.scrollIntoView(); }
 }
 function scrollKeep(){ const l = document.querySelector(".list"), d = document.querySelector(".detail"); const top = l ? l.scrollTop : 0, dTop = d ? d.scrollTop : 0, dLine = d ? d.dataset.line : null;
   // the line detail scrolls on its own on wide screens (from the business tool, 22-Dec-2026): keep its place when the same line re-renders
@@ -172,6 +174,7 @@ function upcomingTable(){
 }
 
 /* ---------- Spending ---------- */
+const listClosed = new Set();   // folded owner / category rows in the Spending list
 const openFY = new Map();   // line id -> Set of open financial years
 const KIND = {decided: "Decided", known: "Bill", run_rate: "Run rate", off: "Off"};
 function spending(){
@@ -179,16 +182,28 @@ function spending(){
   let sel = lines.find(l => String(l.id) === route.q.line);
   const wrap = h("div", {class: "split" + (sel ? " has-detail" : "")});
   const list = h("div", {class: "card list"});
-  for (const dir of ["in", "out"]){
-    const ds = lines.filter(l => l.dir === dir); if (!ds.length) continue;
-    list.append(h("div", {class: "dir"}, dir === "in" ? "Money in" : "Money out"), h("div", {class: "muted", style: "font-size:12px;margin:0 8px"}, "Next 12 months"));
-    const groups = [...new Set(ds.map(l => l.grp))].sort((a, b) => a.localeCompare(b));
-    for (const g of groups){
-      list.append(h("div", {class: "grp"}, g));
-      for (const l of ds.filter(x => x.grp === g).sort((a, b) => a.name.localeCompare(b.name)))
-        list.append(h("button", {type: "button", class: "ln" + (l.reviewedAt ? "" : " unrev"), "aria-current": String(sel === l), onclick: () => go("spending", {line: l.id})},
-          h("span", null, h("span", {class: "nm"}, l.name), side === "all" ? h("span", {class: "own"}, ownerLabel(l.owner)) : null, l.inCash ? null : h("span", {class: "own"}, "info only")),
-          h("span", {class: "num muted"}, money(l.next12))));
+  // KK 26-Dec-2026: first fold is Joint / Mine, then the category; each folded row shows its next-12-month total
+  const sum = ls => ls.reduce((s, l) => s + (l.dir === "in" ? 1 : -1) * (l.next12 || 0), 0);
+  const fold = (key, label, cls, total, open) => h("button", {type: "button", class: "fold " + cls, "aria-expanded": String(open), onclick: () => { listClosed.has(key) ? listClosed.delete(key) : listClosed.add(key); render(); }},
+    h("span", null, (open ? "▾ " : "▸ ") + label), h("span", {class: "num muted"}, total));
+  const owners = [...new Set(lines.map(l => l.owner))].sort((x, y) => (x === "joint" ? 0 : 1) - (y === "joint" ? 0 : 1));
+  for (const o of owners){
+    const ol = lines.filter(l => l.owner === o), oKey = "o:" + o, oOpen = !listClosed.has(oKey) || (sel && sel.owner === o);
+    if (owners.length > 1) list.append(fold(oKey, ownerLabel(o), "own-h", "Net " + money(sum(ol)), oOpen));
+    if (!oOpen) continue;
+    for (const dir of ["in", "out"]){
+      const ds = ol.filter(l => l.dir === dir); if (!ds.length) continue;
+      list.append(h("div", {class: "dir"}, dir === "in" ? "Money in" : "Money out", h("span", {class: "muted", style: "font-size:12px;font-weight:400;margin-left:6px"}, "next 12 months")));
+      const groups = [...new Set(ds.map(l => l.grp))].sort((x, y) => x.localeCompare(y));
+      for (const g of groups){
+        const gl = ds.filter(x => x.grp === g), gKey = `g:${o}:${dir}:${g}`, gOpen = !listClosed.has(gKey) || (sel && gl.includes(sel));
+        list.append(fold(gKey, g, "grp-h", money(gl.reduce((s, l) => s + (l.next12 || 0), 0)), gOpen));
+        if (!gOpen) continue;
+        for (const l of gl.sort((x, y) => x.name.localeCompare(y.name)))
+          list.append(h("button", {type: "button", class: "ln" + (l.reviewedAt ? "" : " unrev"), "aria-current": String(sel === l), onclick: () => go("spending", {line: l.id})},
+            h("span", null, h("span", {class: "nm"}, l.name), l.inCash ? null : h("span", {class: "own"}, "info only")),
+            h("span", {class: "num muted"}, money(l.next12))));
+      }
     }
   }
   list.append(h("div", {style: "padding:12px 8px"}, h("button", {class: "btn", onclick: addLine}, "+ Add a line"), " ",
@@ -471,18 +486,85 @@ function subscriptions(){
   return box;
 }
 
-/* ---------- Big plans ---------- */
+/* ---------- Plans: one-off spending, the home loan and the long term on one page, with saved scenarios as tabs
+   (KK 26-Dec-2026, like the business tool's scenarios: Edit / Save / Cancel, Duplicate, Delete).
+   A scenario holds the long-term choices, the extra loan repayment and which joint one-off plans are on. The Base Case is
+   the saved long-term settings, the plans' own switches and scenarios.baseExtra. Others live in the joint "scenarios" setting. */
+let scId = "base", scEdit = false, scDraft = null, scName = null;
+function scStore(){ const st = setting("scenarios"); return {baseExtra: +st.baseExtra || 0, list: Array.isArray(st.list) ? st.list : []}; }
+function scCurrent(){
+  const st = scStore();
+  let sc = scId === "base" ? null : st.list.find(x => x.id === scId);
+  if (scId !== "base" && !sc){ scId = "base"; scEdit = false; scDraft = null; }
+  const v = {lt: Object.assign({}, setting("longterm"), sc ? sc.lt : {}), extra: sc ? +sc.extra || 0 : st.baseExtra, plansOn: Object.assign({}, sc ? sc.plansOn : {})};
+  if (scEdit && scDraft){ Object.assign(v.lt, scDraft.lt); if (scDraft.extra != null) v.extra = scDraft.extra; Object.assign(v.plansOn, scDraft.plansOn); }
+  return v;
+}
+const planOn = (p, v) => p.owner === "joint" && String(p.id) in v.plansOn ? !!v.plansOn[String(p.id)] : !!p.on;
+function scEditSet(patch){ if (!scEdit) return; scDraft = scDraft || {lt: {}, extra: null, plansOn: {}};
+  if (patch.lt) Object.assign(scDraft.lt, patch.lt); if ("extra" in patch) scDraft.extra = patch.extra; if (patch.plansOn) Object.assign(scDraft.plansOn, patch.plansOn); render(); }
+const scClean = lt => { const o = Object.assign({}, lt); delete o._by; delete o._at; delete o.rate; return o; };
+async function scSave(){
+  const st = scStore(), d = scDraft || {lt: {}, extra: null, plansOn: {}};
+  if (scId === "base"){
+    if (Object.keys(d.lt).length && !await change("settingSave", {owner: "joint", key: "longterm", value: scClean(Object.assign({}, setting("longterm"), d.lt))})) return;
+    if (d.extra != null && d.extra !== st.baseExtra && !await change("settingSave", {owner: "joint", key: "scenarios", value: {baseExtra: d.extra, list: st.list}})) return;
+    for (const [id, on] of Object.entries(d.plansOn)){ const p = (D.plans || []).find(x => String(x.id) === id);
+      if (p && !!p.on !== on && !await change("planSave", {id: p.id, owner: p.owner, name: p.name, m: p.m, amount: +p.amount, on, note: p.note})) return; }
+  } else {
+    const list = st.list.map(x => x.id !== scId ? x : {id: x.id, name: (scName || "").trim() || x.name, lt: scClean(Object.assign({}, x.lt, d.lt)),
+      extra: d.extra != null ? d.extra : +x.extra || 0, plansOn: Object.assign({}, x.plansOn, d.plansOn)});
+    if (!await change("settingSave", {owner: "joint", key: "scenarios", value: {baseExtra: st.baseExtra, list}})) return;
+  }
+  scEdit = false; scDraft = null; scName = null; render();
+}
+async function scDuplicate(){
+  const st = scStore(), v = scCurrent(), from = scId === "base" ? "Base Case" : (st.list.find(x => x.id === scId) || {}).name || "Scenario";
+  const plansOn = {}; for (const p of D.plans || []) if (p.owner === "joint") plansOn[String(p.id)] = planOn(p, v);
+  const id = "s" + Date.now().toString(36), name = from + " copy";
+  if (await change("settingSave", {owner: "joint", key: "scenarios", value: {baseExtra: st.baseExtra, list: st.list.concat([{id, name, lt: scClean(v.lt), extra: v.extra, plansOn}])}})){
+    scId = id; scEdit = true; scDraft = null; scName = name; render(); }
+}
+function scBar(){
+  const st = scStore(), tabs = [{id: "base", name: "Base Case"}].concat(st.list);
+  const bar = h("div", {class: "card scbar"});
+  bar.append(h("div", {class: "sctabs", role: "tablist", "aria-label": "Scenarios"}, ...tabs.map(t => h("button", {type: "button", role: "tab", class: "sctab", "aria-selected": String(t.id === scId),
+    disabled: scEdit && t.id !== scId, onclick: () => { if (!scEdit){ scId = t.id; render(); } }}, t.name))));
+  const acts = h("div", {class: "scacts"});
+  if (!scEdit){
+    acts.append(h("button", {class: "btn primary", onclick: () => { scEdit = true; scDraft = null; scName = scId === "base" ? null : (st.list.find(x => x.id === scId) || {}).name; render(); }}, "Edit"),
+      h("button", {class: "btn", onclick: scDuplicate}, "Duplicate"));
+    if (scId !== "base"){ const del = h("button", {class: "btn quiet"}, "Delete");
+      del.addEventListener("click", async () => { if (!del.dataset.sure){ del.dataset.sure = "1"; del.textContent = "Yes, delete"; del.classList.add("danger"); return; }
+        if (await change("settingSave", {owner: "joint", key: "scenarios", value: {baseExtra: st.baseExtra, list: st.list.filter(x => x.id !== scId)}})){ scId = "base"; render(); } });
+      acts.append(del); }
+  } else {
+    if (scId !== "base"){ const nm = h("input", {type: "text", value: scName || "", "aria-label": "Scenario name"}); nm.addEventListener("input", () => { scName = nm.value; }); acts.append(nm); }
+    acts.append(h("button", {class: "btn primary", onclick: scSave}, "Save"), h("button", {class: "btn", onclick: () => { scEdit = false; scDraft = null; scName = null; render(); }}, "Cancel"),
+      h("span", {class: "muted", style: "font-size:13px"}, scId === "base" ? "Saving changes the Base Case for both of you." : "The Base Case stays as it is."));
+  }
+  bar.append(acts);
+  return bar;
+}
 function plans(){
+  const v = scCurrent();
+  return h("div", null, asOf(), scBar(),
+    h("h2", {class: "sec", id: "oneoffs"}, "One-off spending, next 12 months"), oneOffs(v),
+    h("h2", {class: "sec", id: "loan"}, "Home loan"), loanSection(v),
+    h("h2", {class: "sec", id: "longterm"}, "Long term"), longtermSection(v));
+}
+function oneOffs(v){
   const owners = C.sideOwners(side, D.me.side);
-  const list = (D.plans || []).filter(p => owners.includes(p.owner));
+  const plansV = (D.plans || []).map(p => Object.assign({}, p, {on: planOn(p, v)}));
+  const list = plansV.filter(p => owners.includes(p.owner));
   const without = C.build(Object.assign({}, D, {plans: []}), side);
-  const box = h("div", null, asOf());
+  const B0 = B; B = C.build(Object.assign({}, D, {plans: plansV}), side);   // this scenario's switches; put back below
+  const box = h("div");
   box.append(h("div", {class: "tiles", style: "grid-template-columns:repeat(3,1fr)"},
     tile("Lowest point with these plans", money(B.low.amount), C.mLabel(B.low.m), B.low.amount < 0),
     tile("Without any plans", money(without.low.amount), C.mLabel(without.low.m)),
     tile("Plans switched on", money(list.filter(p => p.on).reduce((s, p) => s + +p.amount, 0)), `${list.filter(p => p.on).length} of ${list.length}`)));
-  const c = h("div", {class: "card"}, h("h2", null, "One-off spending we are thinking about"),
-    h("p", {class: "muted"}, "Switch a plan on to see its effect on the lowest point straight away. Changes save when you leave a box."));
+  const c = h("div", {class: "card"});
   const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "On"), h("th", null, "What"), h("th", null, "Month"), h("th", {class: "num"}, "Amount"), side === "all" ? h("th", null, "Whose") : null, h("th", {class: "hide-sm"}, "Note"), h("th", null, ""))));
   const tb = h("tbody");
   const months = B.W.months.filter(m => m >= B.W.cur);
@@ -492,7 +574,11 @@ function plans(){
     const nt = h("input", {type: "text", value: p.note || "", "aria-label": "Note"}); nt.addEventListener("blur", () => { if (nt.value !== (p.note || "")) save({note: nt.value}); });
     const ms = h("select", {"aria-label": "Month", onchange: e => save({m: e.target.value + "-01"})}, ...[...new Set(months.concat([C.ym(p.m)]))].sort().map(m => h("option", {value: m, selected: m === C.ym(p.m)}, C.mLabel(m))));
     const del = h("button", {class: "btn quiet", title: "Delete", onclick: () => { if (del.dataset.sure){ change("planDelete", {id: p.id}); } else { del.dataset.sure = "1"; del.textContent = "Yes, delete"; del.classList.add("danger"); } }}, "Delete");
-    tb.append(h("tr", null, h("td", null, h("button", {class: "switch", role: "switch", "aria-checked": String(!!p.on), "aria-label": "Switched on", onclick: () => save({on: !p.on})})),
+    // joint plans: the switch belongs to the scenario (Edit first); my own plans keep their own switch
+    const sw = p.owner === "joint"
+      ? h("button", {class: "switch", role: "switch", "aria-checked": String(!!p.on), "aria-label": "Switched on", disabled: !scEdit, title: scEdit ? null : "Press Edit to change", onclick: () => scEditSet({plansOn: {[String(p.id)]: !p.on}})})
+      : h("button", {class: "switch", role: "switch", "aria-checked": String(!!p.on), "aria-label": "Switched on", onclick: () => save({on: !p.on})});
+    tb.append(h("tr", null, h("td", null, sw),
       h("td", null, nm), h("td", null, ms), h("td", {class: "num"}, moneyInput(+p.amount, v => save({amount: v}))),
       side === "all" ? h("td", null, ownerLabel(p.owner)) : null, h("td", {class: "hide-sm"}, nt), h("td", null, del)));
   }
@@ -503,12 +589,12 @@ function plans(){
   box.append(c);
   box.append(h("div", {class: "card chart"}, h("h2", null, "Cash balance with and without the plans"), balanceChart(without.bal.map(b => ({m: b.m, v: b.end}))),
     h("div", {class: "legend"}, h("span", null, h("i", {style: "background:var(--bal)"}), "With plans switched on"), h("span", null, h("i", {style: "background:var(--plan)"}), "Without plans"))));
+  B = B0;
   return box;
 }
 
-/* ---------- Mortgage ---------- */
-let mortExtra = 0;
-function mortgage(){
+function loanSection(v){
+  const mortExtra = +v.extra || 0;
   const M = setting("mortgage"), loan = (D.accounts || []).find(a => a.role === "loan");
   const box = h("div");
   if (!loan) return h("div", {class: "card"}, "No home loan account to show.");
@@ -529,13 +615,13 @@ function mortgage(){
     tile("Interest this year", money(intFY), "Since 1 July, from the bank")));
   const rate = h("input", {type: "number", step: "0.01", min: "0", value: M.rate, style: "width:90px", "aria-label": "Interest rate"});
   rate.addEventListener("change", () => { const v = parseFloat(rate.value); if (isFinite(v) && v > 0 && v !== M.rate) change("settingSave", {owner: "joint", key: "mortgage", value: Object.assign({}, M, {rate: v})}); });
-  const ex = moneyInput(mortExtra, v => { mortExtra = v; render(); });
+  const ex = moneyInput(mortExtra, x => scEditSet({extra: x})); ex.disabled = !scEdit; if (!scEdit) ex.title = "Press Edit to change";
   const saved = base.months !== Infinity && withX.months !== Infinity ? base.months - withX.months : 0;
   const c = h("div", {class: "card"}, h("h2", null, "What if we paid extra each month?"),
     h("div", {class: "filters"}, h("label", null, "Extra a month ", ex), h("label", null, "Interest rate % ", rate)),
     h("p", {style: "font-size:17px"}, mortExtra > 0 && withX.end
       ? h("span", null, `Paying ${money(mortExtra)} more a month clears the loan in `, h("b", null, mLong(withX.end)), `, ${saved} months sooner, and saves `, h("b", null, money(base.interest - withX.interest)), " of interest.")
-      : `Type an amount to see how much sooner the loan is gone. At today's pace the interest still to pay is about ${base.interest === Infinity ? "unknown" : money(base.interest)}.`),
+      : `At today's pace the interest still to pay is about ${base.interest === Infinity ? "unknown" : money(base.interest)}.`),
     h("p", {class: "muted", style: "font-size:13px"}, `The bank's minimum is ${money2(minP)} a month (${money(M.limit)} limit over ${M.term} months at ${M.rate}%). Paying extra into the loan can be drawn back out (redraw), so it also works as our rainy-day money. This shows the sums, not advice; check fees or fixed-rate limits with the bank.`));
   box.append(c);
   box.append(h("div", {class: "card chart"}, h("h2", null, "Loan balance over time"), loanChart(bal, M.rate, now, mortExtra),
@@ -558,20 +644,17 @@ function loanChart(bal, rate, pay, extra){
   return g;
 }
 
-/* ---------- Long-term ---------- */
-let ltTimer = null, ltDraft = null;
-function longterm(){
+function longtermSection(v){
   const base = setting("longterm"), M = setting("mortgage");
   if (!base.bGross) return h("div", {class: "card"}, "The long-term settings have not been set up yet.");
-  const p = Object.assign({}, base, ltDraft || {}); p.rate = p.rate || M.rate;
+  const p = Object.assign({}, v.lt); p.rate = p.rate || M.rate;
   const loan = (D.accounts || []).find(a => a.role === "loan"), bal = Math.abs(+(loan && loan.bal) || 0);
   const A = (p.people || {}).a || "Person A", Bn = (p.people || {}).b || "Person B", biz = p.bizName || "Business";
   const start = B.W.cur;
   const sc = L.simulate(p, M, start, bal, "scenario"), mn = L.simulate(p, M, start, bal, "min"), pace = L.simulate(p, M, start, bal, "pace");
   const when = r => r && r.end ? `${MS[r.end.m]} ${r.end.y}` : "after 40 years";
   const months = r => r && r.end ? r.rows.length : Infinity;
-  const set = (k, v) => { ltDraft = Object.assign({}, ltDraft || {}, {[k]: v}); render(); clearTimeout(ltTimer);
-    ltTimer = setTimeout(() => { const value = Object.assign({}, base, ltDraft); delete value.rate; ltDraft = null; change("settingSave", {owner: "joint", key: "longterm", value}); }, 800); };
+  const set = (k, x) => scEditSet({lt: {[k]: x}});   // goes into the open scenario; Save keeps it
   const rail = h("div", {class: "card rail"}, h("h2", null, "Choices"),
     slider("Share of spare cash to the loan (from July)", p.share, 0, 100, 5, v => v + "%", v => set("share", v)),
     slider("Personal money, each, a month", p.personal, 1000, 6000, 50, money, v => set("personal", v)),
@@ -584,14 +667,15 @@ function longterm(){
       h("select", {onchange: e => set("split", e.target.value)}, ...[["best", "Lowest tax each year"], ["b", "All to " + Bn], ["a", "All to " + A], ["custom", "A chosen split"]].map(([k, v]) => h("option", {value: k, selected: p.split === k}, v))),
       h("div", {class: "note"}, "Whether income can be directed this way is a question for the accountant.")),
     p.split === "custom" ? slider(`Share to ${Bn}`, p.bShare, 0, 100, 5, v => v + "%", v => set("bShare", v)) : null,
-    slider(`${p.child || "Child"} moves to the dearer school in`, (p.school || {}).switchYear, (p.school || {}).year0 + 1, (p.school || {}).year0 + 7, 1, v => `${v} (Year ${v - (p.school || {}).year0})`, v => set("school", Object.assign({}, p.school, {switchYear: v}))),
-    slider("Car replacement year (far left = none)", p.carCost > 0 ? p.carYear : 2026, 2026, 2036, 1, v => v === 2026 ? "None" : String(v), v => { if (v === 2026) set("carCost", 0); else { ltDraft = Object.assign({}, ltDraft || {}, {carCost: p.carCost || 60000}); set("carYear", v); } }),
+    slider(`${p.child || "Child"} moves to the dearer school in`, (p.school || {}).switchYear, (p.school || {}).year0 + 1, (p.school || {}).year0 + 7, 1, v => `${v} (Year ${v - (p.school || {}).year0})`, x => set("school", Object.assign({}, p.school, {switchYear: x}))),
+    slider("Car replacement year (far left = none)", p.carCost > 0 ? p.carYear : 2026, 2026, 2036, 1, v => v === 2026 ? "None" : String(v), x => { if (x === 2026) set("carCost", 0); else scEditSet({lt: {carCost: p.carCost || 60000, carYear: x}}); }),
     slider("Car cost", p.carCost, 0, 120000, 5000, money, v => set("carCost", v)),
     h("details", null, h("summary", null, "Starting figures"),
       numRow(`${A}'s take-home a month`, p.aTakeHome, v => set("aTakeHome", v)), numRow(`${biz} income a month (before tax)`, p.biz, v => set("biz", v)),
       numRow("Joint loan repayment today", p.fixedJoint, v => set("fixedJoint", v)), numRow(`${A}'s own top-up a month`, p.top, v => set("top", v)),
       numRow("HECS owing now", p.hecs, v => set("hecs", v)), numRow("HECS added each study year", p.hecsNew, v => set("hecsNew", v))),
-    h("p", {class: "muted", style: "font-size:12px"}, `Saved for both of you. Last changed by ${base._by || "—"}${base._at ? " on " + dfmt(base._at) : ""}.`));
+    h("p", {class: "muted", style: "font-size:12px"}, `Base Case last changed by ${base._by || "—"}${base._at ? " on " + dfmt(base._at) : ""}.`));
+  if (!scEdit) rail.querySelectorAll("input,select").forEach(x => { x.disabled = true; x.title = "Press Edit to change"; });
   const first = sc.all[0] || {};
   const res = h("div");
   res.append(h("p", {class: "muted", style: "font-size:13px"}, `From ${C.mLabel(start)}, loan balance ${money(bal)} (${dfmt(loan && loan.balDate)}), rate ${p.rate}%. Today's dollars: no inflation or pay rises. Tax: resident rates from 1 July 2026, Medicare, 2025-26 HECS; accountant to confirm. Repayments stay as they are until ${p.holdUntil ? mLong(p.holdUntil) : "now"}.`));
