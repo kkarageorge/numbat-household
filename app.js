@@ -113,12 +113,12 @@ function overview(){
 function goalsCard(list){
   const times = x => x.n ? `${x.n} time${x.n === 1 ? "" : "s"}, ${money(x.spent)}` : "None";
   return h("div", {class: "card goals"}, h("h2", null, "Goals"), h("div", {class: "tbl-scroll"}, h("table", null,
-    h("thead", null, h("tr", null, h("th", null, "Goal"), h("th", null, "Clear days"), h("th", null, "Since it began"), h("th", {class: "hide-sm"}, "Year before"))),
+    h("thead", null, h("tr", null, h("th", null, "Goal"), h("th", null, "Clear days or money left"), h("th", null, "Since it began"), h("th", {class: "hide-sm"}, "Year before"))),
     h("tbody", null, list.map(g => h("tr", null,
       h("td", null, h("strong", null, g.name), h("div", {class: "muted", style: "font-size:13px"}, g.last ? `Last one ${dfmt(g.last)}` : "None so far"), g.note ? h("div", {class: "muted", style: "font-size:13px;max-width:46ch"}, g.note) : null),
-      h("td", null, g.started ? `${g.streak} day${g.streak === 1 ? "" : "s"}` : `Starts ${dfmt(g.from)}`),
-      h("td", null, g.started ? times(g.since) : h("span", {class: "muted"}, "Not started")),
-      h("td", {class: "hide-sm"}, times(g.before))))))));
+      h("td", null, !g.started ? `Starts ${dfmt(g.from)}` : g.limit ? h("span", {class: g.since.spent > g.limit ? "neg" : ""}, g.since.spent > g.limit ? `${money(g.since.spent - g.limit)} over` : `${money(g.limit - g.since.spent)} left`) : `${g.streak} day${g.streak === 1 ? "" : "s"}`),
+      h("td", null, g.started && g.limit ? [`${money(g.since.spent)} of ${money(g.limit)}`, h("div", {class: "muted", style: "font-size:13px"}, `Forecast by now ${money(g.planned)}`)] : g.started ? times(g.since) : h("span", {class: "muted"}, "Not started")),
+      h("td", {class: "hide-sm"}, g.limit ? money(g.before.spent) : times(g.before))))))));
 }
 function tile(lbl, val, sub, bad){ return h("div", {class: "tile"}, h("div", {class: "lbl"}, lbl), h("div", {class: "val" + (bad ? " neg" : "")}, val), sub ? h("div", {class: "sub"}, sub) : null); }
 

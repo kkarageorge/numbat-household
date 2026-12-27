@@ -100,10 +100,12 @@ function goals(D, list, owner){
   const early = (g, x) => { const t = g.early && g.lines && /EFTPOS \d\d\/\d\d (\d\d:\d\d)/.exec(x[3] || ""); return !!t && t[1] >= "04:00" && t[1] < g.early; };
   return (list || []).filter(g => g && g.name && /^\d{4}-\d\d-\d\d$/.test(g.from) && (g.line || g.match || g.lines)).map(g => {
     const words = String(g.match || "").toLowerCase().split("|").filter(Boolean), before = `${+g.from.slice(0, 4) - 1}${g.from.slice(4)}`;
-    const rows = (D.txns || []).filter(x => mine.has(x[5]) && +x[2] < 0 && !x[7] && x[6] !== "fee" && (g.line ? x[5] === g.line : (!g.lines || g.lines.includes(x[5])) && (g.lines && !g.match && !g.early || words.some(w => String(x[3] || "").toLowerCase().includes(w)) || early(g, x))))
+    const rows = (D.txns || []).filter(x => mine.has(x[5]) && (g.limit || +x[2] < 0 && x[6] !== "fee") && !x[7] && (g.line ? x[5] === g.line : (!g.lines || g.lines.includes(x[5])) && (g.lines && !g.match && !g.early || words.some(w => String(x[3] || "").toLowerCase().includes(w)) || early(g, x))))
       .map(x => [x[0], String(x[1]).slice(0, 10), x[2]]);
     const last = rows.reduce((m, x) => x[1] > m ? x[1] : m, ""), started = today >= g.from;
-    return {name: g.name, note: g.note || null, line: g.line || null, from: g.from, started, last: last || null, since: sum(rows.filter(x => x[1] >= g.from)), before: sum(rows.filter(x => x[1] >= before && x[1] < g.from)),
+    // "limit": a yearly amount for one line, after money back; "planned" is that line's forecast from the start to this month
+    const planned = g.limit ? (D.budget || []).reduce((s, b) => b[0] === g.line && b[3] !== "off" && ym(b[1]) >= ym(g.from) && ym(b[1]) <= ym(today) ? s + +b[2] : s, 0) : null;
+    return {name: g.name, limit: +g.limit || null, planned, note: g.note || null, line: g.line || null, from: g.from, started, last: last || null, since: sum(rows.filter(x => x[1] >= g.from)), before: sum(rows.filter(x => x[1] >= before && x[1] < g.from)),
       streak: !started ? 0 : last >= g.from ? days(last, today) : days(g.from, today) + 1};
   });
 }
