@@ -79,6 +79,20 @@ t("subscription checker: steady monthly payee found, price rise and stop flagged
   assert.equal(C.findRecurring(tx, "2026-12-23", line => line === 5).length, 0);
 });
 t("allowance splits what is left in two", () => {
-  const a = C.allowance(B, {taxHold: 1000, payKeys: ["j_pay"], skipKeys: []}); assert.ok(Math.abs(a.left - (6000 - 1000 - (1000 + 2000 / 12 + 4 * 400 / 12))) < 0.01); // yearly bills count as a twelfth assert.equal(a.each, a.left / 2);
+  const a = C.allowance(B, {taxHold: 1000, payKeys: ["j_pay"], skipKeys: []}); assert.ok(Math.abs(a.left - (6000 - 1000 - (1000 + 2000 / 12 + 4 * 400 / 12))) < 0.01);
+  // yearly bills count as a twelfth
+  assert.equal(a.each, a.left / 2);
+});
+t("a transfer between the two sides moves each side's cash, is never spending, and cancels in All", () => {
+  const E = JSON.parse(JSON.stringify(D));
+  E.lines.push({id: 21, owner: "joint", dir: "out", grp: "Allowances", name: "To A", inCash: true, transfer: true, twin: 22}, {id: 22, owner: "kk", dir: "in", grp: "In", name: "From joint", inCash: true, transfer: true, twin: 21});
+  for (let m = "2026-06"; m <= "2028-06"; m = C.addM(m, 1)) for (const id of [21, 22]) E.budget.push([id, m + "-01", 700, "decided", null, null]);
+  const last = S => S.bal[S.bal.length - 1].end, k = B.bal.length;
+  for (const [side, sign] of [["joint", -1], ["mine", 1], ["all", 0]]){
+    const a = C.build(D, side), b = C.build(E, side);
+    assert.ok(Math.abs(last(b) - last(a) - sign * 700 * k) < 0.01, side);
+    assert.equal(b.thisMonth.forecast, a.thisMonth.forecast); assert.ok(!b.groups.some(g => g.grp === "Allowances"));
+  }
+  assert.equal(C.build(E, "all").bal[1].inn, C.build(D, "all").bal[1].inn);
 });
 console.log(`\n${n} passed`);

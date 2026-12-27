@@ -98,7 +98,11 @@ function build(D, side, opts = {}){
   const owners = sideOwners(side, (D.me || {}).side);
   const lines = (D.lines || []).filter(l => owners.includes(l.owner));
   const L = lines.map(l => ({...l, rows: lineMonths(l, X, W)}));
+  // Transfers (KK 27 Dec 2026): money moved between Joint and Mine is neither income nor spending. When both halves of a
+  // move are in view (All) they cancel, as in the business tool; on one side they still move that side's cash.
+  const here = new Set(L.map(l => l.id));
   for (const l of L){
+    l.cancels = !!l.transfer && l.twin != null && here.has(l.twin);
     // the 12 months after this one, so December shows the whole calendar year ahead (KK 27 Dec 2026; it used to count this month as the first)
     l.next12 = l.rows.filter(r => r.m > W.cur && mDiff(W.cur, r.m) <= 12).reduce((s, r) => s + r.forecast, 0);
     l.used = l.rows.some(r => r.actual || r.forecast) || !l.retired;
@@ -112,28 +116,29 @@ function build(D, side, opts = {}){
   const bal = []; let run = cashNow, low = null;
   for (const m of W.months.filter(x => x >= W.cur)){
     let inn = 0, out = 0;
-    for (const l of L){ if (!l.inCash) continue; const r = l.rows.find(x => x.m === m); if (!r) continue; if (l.dir === "in") inn += r.left; else out += r.left; }
+    for (const l of L){ if (!l.inCash || l.cancels) continue; const r = l.rows.find(x => x.m === m); if (!r) continue; if (l.dir === "in") inn += r.left; else out += r.left; }
     const planOut = plans.filter(p => ym(p.m) === m).reduce((s, p) => s + (+p.amount || 0), 0);
     run += inn - out - planOut;
     bal.push({m, inn, out: out + planOut, plans: planOut, end: run});
     if (!low || run < low.amount) low = {amount: run, m};
   }
   // This month so far, and saved this financial year (money in less money out, actuals)
-  const cashL = L.filter(l => l.inCash);
-  const sumM = (dir, m, f) => cashL.filter(l => l.dir === dir).reduce((s, l) => s + (l.rows.find(r => r.m === m) || {})[f] || 0, 0);
-  const thisMonth = {spent: sumM("out", W.cur, "actual"), forecast: sumM("out", W.cur, "forecast")};
+  const cashL = L.filter(l => l.inCash && !l.cancels);
+  const spendL = cashL.filter(l => l.dir === "out" && !l.transfer);
+  const sumM = (dir, m, f, from = cashL) => from.filter(l => l.dir === dir).reduce((s, l) => s + (l.rows.find(r => r.m === m) || {})[f] || 0, 0);
+  const thisMonth = {spent: sumM("out", W.cur, "actual", spendL), forecast: sumM("out", W.cur, "forecast", spendL)};
   let fyIn = 0, fyOut = 0, lyIn = 0, lyOut = 0;
   for (const m of W.months.filter(x => fyOf(x) === fyOf(W.cur) && x <= W.cur)){ fyIn += sumM("in", m, "actual"); fyOut += sumM("out", m, "actual"); lyIn += sumM("in", m, "lastYear"); lyOut += sumM("out", m, "lastYear"); }
   // Spending by group: this financial year so far against the same months last year
   const groups = new Map();
-  for (const l of cashL.filter(l => l.dir === "out")){
+  for (const l of spendL){
     const g = groups.get(l.grp) || {grp: l.grp, now: 0, last: 0};
     for (const r of l.rows) if (fyOf(r.m) === fyOf(W.cur) && r.m <= W.cur){ g.now += r.actual; g.last += r.lastYear; }
     groups.set(l.grp, g);
   }
   // Bills due in the next 30 days (this month and next), not yet paid
   const upcoming = [];
-  for (const l of L.filter(l => l.dir === "out")){
+  for (const l of L.filter(l => l.dir === "out" && !l.cancels)){
     for (const r of l.rows) if ((r.m === W.cur || r.m === addM(W.cur, 1)) && r.kind === "known" && r.left > 0) upcoming.push({line: l.name, m: r.m, amount: r.left, late: r.late});
     const c = l.rows.find(r => r.m === W.cur); if (c && c.late && c.kind !== "known") upcoming.push({line: l.name, m: W.cur, amount: c.left, late: true});
   }

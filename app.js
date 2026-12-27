@@ -182,9 +182,9 @@ const KIND = {decided: "Decided", known: "Bill", run_rate: "Run rate", off: "Off
 /* Every line has an ID: J for joint, M for mine, and three digits (KK 27 Dec 2026). The database hands them out and they never change. */
 const lname = l => (l.code ? l.code + " " : "") + l.name;
 function budget(){
-  const lines = B.lines.filter(l => !l.retired || route.q.retired);
+  const lines = B.lines.filter(l => !l.retired || route.q.retired), both = lines.some(l => l.cancels);
   let sel = lines.find(l => String(l.id) === route.q.line);
-  if (sel && lastSel !== sel.id){ listOpen.add(`${sel.owner}:${sel.dir}:${sel.grp}`); ownClosed.delete(sel.owner); }   // the picked line's category opens with it, and can be closed again
+  if (sel && lastSel !== sel.id){ if (!sel.transfer) listOpen.add(`${sel.owner}:${sel.dir}:${sel.grp}`); ownClosed.delete(sel.owner); }   // the picked line's category opens with it, and can be closed again
   lastSel = sel ? sel.id : null;
   const wrap = h("div", {class: "split" + (sel ? " has-detail" : "")});
   const list = h("div", {class: "card list"});
@@ -195,7 +195,7 @@ function budget(){
   const flip = (set, key) => () => { set.has(key) ? set.delete(key) : set.add(key); };
   const lineBtn = l => h("button", {type: "button", class: "ln", "aria-current": String(sel === l), onclick: () => go("budget", {line: l.id})},
     h("span", null, l.code ? h("span", {class: "code"}, l.code) : null, h("span", {class: "nm"}, l.name), l.reviewedAt ? null : h("span", {class: "todo", role: "img", title: "Not reviewed yet", "aria-label": "Not reviewed yet"}), l.inCash ? null : h("span", {class: "own"}, "info only")),
-    h("span", {class: "num"}, money(l.next12)));
+    h("span", {class: "num"}, money(l.transfer && l.dir === "out" ? -l.next12 : l.next12)));
   const owners = [...new Set(lines.map(l => l.owner))].sort((x, y) => (x === "joint" ? 0 : 1) - (y === "joint" ? 0 : 1));
   for (const o of owners){
     const ol = lines.filter(l => l.owner === o), oOpen = !ownClosed.has(o);
@@ -204,7 +204,7 @@ function budget(){
       h("div", {class: "own-sub"}, h("span", null, "next 12 months"), h("span", null, net < 0 ? "more out than in" : "more in than out")));
     if (!oOpen) continue;
     for (const dir of ["in", "out"]){
-      const ds = ol.filter(l => l.dir === dir); if (!ds.length) continue;
+      const ds = ol.filter(l => l.dir === dir && !l.transfer); if (!ds.length) continue;
       list.append(h("div", {class: "dir"}, h("span", null, dir === "in" ? "Money in" : "Money out"), h("span", {class: "num"}, money(total(ds)))));
       const groups = [...new Set(ds.map(l => l.grp))].sort((x, y) => x.localeCompare(y)), only = groups.length === 1;   // a lone category needs no heading
       for (const g of groups){
@@ -214,7 +214,14 @@ function budget(){
         if (open) gl.forEach(l => list.append(lineBtn(l)));
       }
     }
+    // Transfers sit apart from money in and out (KK 27 Dec 2026). Each side keeps its half, so its net is the same in every view; the halves cancel between them.
+    const xs = ol.filter(l => l.transfer).sort((x, y) => (x.dir === y.dir ? x.name.localeCompare(y.name) : x.dir === "in" ? -1 : 1));
+    if (xs.length){
+      list.append(h("div", {class: "dir"}, h("span", null, "Transfers"), h("span", {class: "num"}, money(total(xs.filter(l => l.dir === "in")) - total(xs.filter(l => l.dir === "out"))))));
+      xs.forEach(l => list.append(lineBtn(l)));
+    }
   }
+  if (both) list.append(h("p", {class: "key xfer"}, "Transfers between Joint and Mine are the same money on both sides, so they cancel out."));
   if (lines.some(l => !l.reviewedAt)) list.append(h("p", {class: "key"}, h("span", {class: "todo", "aria-hidden": "true"}), " Not reviewed yet"));
   list.append(h("div", {style: "padding:12px 8px"}, h("button", {class: "btn", onclick: addLine}, "+ Add a line"), " ",
     h("button", {class: "btn quiet", onclick: () => go("budget", Object.assign({}, route.q, {retired: route.q.retired ? "" : "1"}))}, route.q.retired ? "Hide retired lines" : "Show retired lines")));
@@ -242,13 +249,15 @@ function lineDetail(l){
   const hist = (D.history || []).filter(x => x.l === l.id);
   c.append(h("button", {class: "btn quiet back", onclick: () => go("budget")}, "‹ Back"));
   c.append(h("div", {class: "detail-head"},
-    h("div", null, h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name), h("div", {class: "muted", style: "font-size:13px"}, `${l.dir === "in" ? "Money in" : "Money out"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`)),
+    h("div", null, h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name), h("div", {class: "muted", style: "font-size:13px"}, `${l.transfer ? "Transfer " + (l.dir === "in" ? "in" : "out") : (l.dir === "in" ? "Money in" : "Money out") + " · " + l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`)),
     h("div", {style: "text-align:right"}, h("div", {class: "reviewed" + (l.reviewedAt ? "" : " unrev")}, l.reviewedAt ? `Last Reviewed ${dfmt(l.reviewedAt)} by ${l.reviewedBy}` : "Not reviewed"),
       h("button", {class: "btn", style: "margin-top:4px", onclick: () => change("review", {line: l.id})}, "Mark reviewed"))));
   const span = `${C.mLabel(C.addM(B.W.cur, 1))} – ${C.mLabel(C.addM(B.W.cur, 12))}`;
   c.append(h("div", {class: "tiles", style: "grid-template-columns:repeat(2,1fr);margin:12px 0"},
     tile("Last 12 months", money(C.register(D, l).total), l.dir === "in" ? "came in" : "actually spent"),
     tile("Next 12 months", money(l.next12), "budget, " + span)));
+  const tw = l.twin != null && linesById().get(l.twin);
+  if (tw) c.append(h("p", {class: "muted twin", style: "margin:0 0 10px"}, "The other half of ", h("b", null, lname(tw)), `, on ${ownerLabel(tw.owner)}. They share one budget: change it here and both change.`));
   c.append(monthTable(l));
   // Rationale sits straight under the month table
   c.append(h("h3", {style: "margin-top:16px"}, "Why this forecast"));
