@@ -94,6 +94,22 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
       await pg.screenshot({path: `${out}/split-${w}.png`}); }
     await pg.setViewportSize({width: 1360, height: 900}); await pg.waitForTimeout(100); await pg.screenshot({path: `${out}/split-1360.png`});
     console.log("split: rest filled in, wrong totals refused, edit, undo and the second person's view checked"); }
+  await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#spending?line=4"); await pg.waitForSelector(".register table");
+  { const bad = m => { fails++; console.log("REGISTER:", m); }, reg = pg.locator(".register");
+    const head = await reg.locator("p").first().textContent(), n = +head.match(/^\d+/)[0], rows = () => reg.locator("tbody tr").count();
+    if (await rows() !== 50) bad("should start with 50 rows, has " + await rows());
+    await reg.locator("button:has-text('Show more')").click(); if (await rows() !== n) bad(`says ${n}, shows ${await rows()}`);
+    if (/HOBBY SHOP/.test(await reg.textContent())) bad("another line's transactions are showing");
+    if (!(await pg.evaluate(() => document.querySelector(".detail .card").lastElementChild.classList.contains("register")))) bad("not at the bottom");
+    await reg.locator("button:has-text('Change')").nth(1).click();
+    await reg.locator("tbody select[aria-label=Line]").first().selectOption("11"); await pg.waitForTimeout(300);
+    if (!(await pg.evaluate(() => window.__calls.some(x => x[0] === "hh_set_line" && x[1].p.line === 11)))) bad("moving a transaction was not sent");
+    if (!(await reg.locator("button:has-text('Split')").count())) await reg.locator("button:has-text('Change')").nth(1).click();
+    await reg.locator("button:has-text('Split')").first().click(); if (await reg.locator(".spliteditor").count() !== 1) bad("split did not open"); await pg.click(".spliteditor button:has-text('Cancel')");
+    for (const w of [384, 720, 1360]) { await pg.setViewportSize({width: w, height: 900}); await reg.scrollIntoViewIfNeeded(); await pg.evaluate(() => document.querySelector(".register").scrollIntoView()); await pg.waitForTimeout(100); await pg.screenshot({path: `${out}/register-${w}.png`}); 
+      const cut = await pg.evaluate(() => { const c = document.querySelector(".detail").getBoundingClientRect(), x = document.querySelector(".register table").getBoundingClientRect(); return Math.round(x.right - c.right); }); if (cut > 0) bad(`table runs ${cut}px past the card at ${w}`); }
+    await pg.setViewportSize({width: 1360, height: 900});
+    console.log("register:", head); }
   await pg.goto("http://localhost:8765/?test=1&who=kk#overview"); await pg.waitForSelector(".tiles");
   if (!(await pg.isVisible("#testflag"))) { fails++; console.log("TEST MODE: no label"); }
   await ctx.close();

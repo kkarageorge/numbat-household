@@ -11,11 +11,10 @@ const mLabel = m => `${MS[+m.slice(5) - 1]} ${m.slice(2, 4)}`;
 const fyOf = m => { const [y, mo] = m.split("-").map(Number); return mo >= 7 ? y + 1 : y; };   // FY2027 = Jul-2026..Jun-2027
 const fyStart = fy => `${fy - 1}-07`;
 
-/* The months shown: 6 back to at least 12 ahead, always to the end of a financial year (30 June). */
+/* The months shown: 6 back to 12 ahead (KK 27 Dec 2026: one year ahead is enough; it used to run on to the next 30 June). */
 function windowMonths(today, back = 6, ahead = 12){
   const cur = ym(today), first = addM(cur, -back);
-  let last = addM(cur, ahead);
-  last = `${fyOf(last)}-06`;
+  const last = addM(cur, ahead);
   const out = []; for (let m = first; m <= last; m = addM(m, 1)) out.push(m);
   // share of the current month still to come, counting today (23 Dec 2026: day-to-day lines no longer assume the whole month is still to come)
   const d = new Date(String(today).slice(0, 10) + "T00:00:00"), dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
@@ -82,6 +81,14 @@ function lineMonths(line, X, W){
                lastYear: ly ? ly.amount : 0, left, late, outlook: m < W.cur ? act : m === W.cur ? act + left : fc});
   }
   return rows;
+}
+
+/* The transactions behind one line since the same day a year ago, newest first as the database sends them, and their total
+   counted the line's way: spending as a positive on money out, so refunds bring it down (27 Dec 2026). */
+function register(D, line){
+  const t = String(D.today).slice(0, 10), from = `${+t.slice(0, 4) - 1}${t.slice(4)}`;
+  const rows = (D.txns || []).filter(x => x[5] === line.id && String(x[1]).slice(0, 10) > from);
+  return {from, rows, total: Math.round(rows.reduce((s, x) => s + (line.dir === "in" ? 1 : -1) * (+x[2] || 0), 0) * 100) / 100};
 }
 
 /* The whole picture for one side. plans = one-off items (switched on ones count). */
@@ -215,6 +222,6 @@ function findRecurring(txns, today, skipLine = () => false){
   return out.sort((a, b) => b.yearly - a.yearly);
 }
 
-const api = {ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, build, allowance, payoff, minRepayment, payeeKey, findRecurring};
+const api = {ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, build, allowance, payoff, minRepayment, payeeKey, findRecurring};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);

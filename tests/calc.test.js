@@ -1,8 +1,12 @@
 // Made-up data only. Run: node tests/calc.test.js
 const C = require("../calc.js"); const assert = require("assert"); let n = 0;
 const t = (name, f) => { f(); n++; console.log("ok -", name); };
-t("window runs 6 back to the June after 12 ahead", () => {
-  const W = C.windowMonths("2026-12-23"); assert.equal(W.first, "2026-06"); assert.equal(W.last, "2028-06"); assert.equal(W.cur, "2026-12");
+t("window runs 6 back to 12 ahead", () => {
+  const W = C.windowMonths("2026-12-23"); assert.equal(W.first, "2026-06"); assert.equal(W.last, "2027-12"); assert.equal(W.months.length, 19); assert.equal(W.cur, "2026-12");
+});
+t("register: one line, last 12 months, refunds taken off", () => {
+  const R = C.register({today: "2026-12-27", txns: [[1,"2026-12-26",-50,"A",1,4],[2,"2026-12-01",20,"Refund",1,4],[3,"2025-12-28",-5,"B",1,4],[4,"2025-12-27",-9,"Too old",1,4],[5,"2026-12-02",-7,"Other line",1,5]]}, {id: 4, dir: "out"});
+  assert.equal(R.rows.length, 3); assert.equal(R.total, 35);
 });
 t("month maths", () => { assert.equal(C.addM("2026-12", 1), "2027-01"); assert.equal(C.addM("2026-01", -1), "2025-12"); assert.equal(C.fyOf("2026-07"), 2027); assert.equal(C.mDiff("2026-11", "2027-02"), 3); });
 const D = {

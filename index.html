@@ -96,6 +96,7 @@ tr.total td{font-weight:700}
 
 /* spending: list beside detail */
 .split{display:grid;grid-template-columns:340px 1fr;gap:16px;align-items:start}
+.split>*{min-width:0}
 .list{position:sticky;top:calc(var(--hdr) + 12px);max-height:calc(100vh - var(--hdr) - 24px);overflow-y:auto;overscroll-behavior:contain;padding:8px}
 .list .fold{display:flex;justify-content:space-between;gap:8px;width:100%;border:0;background:none;font:inherit;color:var(--fg);cursor:pointer;text-align:left;border-radius:6px}
 .list .fold:hover{background:var(--cell)}
@@ -118,6 +119,9 @@ tr.total td{font-weight:700}
 /* split a purchase */
 .splitrow td{background:var(--wash)}
 .spliteditor{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:min(560px,calc(100vw - 36px));position:sticky;left:8px;padding:6px 0}
+.regedit{width:min(420px,calc(100vw - 60px))}
+.regedit select{width:100%;min-height:40px}
+.register .btn.quiet{min-height:40px}
 .spliteditor .btn{min-height:40px}
 .splitpart{display:flex;gap:8px;align-items:center}
 .splitpart select{flex:1;min-width:0;min-height:40px}
