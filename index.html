@@ -47,6 +47,7 @@ nav.tabs a{padding:16px 10px 13px;text-decoration:none;color:var(--fg);border-bo
 nav.tabs a[aria-current="page"]{border-bottom-color:var(--accent);font-weight:700}
 .sides{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .sides button{border:0;background:var(--card);padding:6px 12px;cursor:pointer;min-height:36px}
+.btn[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:700}
 .sides button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);font-weight:700}
 .stamp{font-size:13px;color:var(--muted);white-space:nowrap}
 .btn.icon{padding:0;width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;border-color:transparent;background:transparent;flex:none}
@@ -251,6 +252,7 @@ footer{padding:24px 0;text-align:center;font-size:13px;color:var(--muted)}
 <script src="vendor/supabase.js"></script>
 <script src="calc.js"></script>
 <script src="longterm.js"></script>
+<script src="super.js"></script>
 <script src="host.js"></script>
 <script src="app.js"></script>
 </body>

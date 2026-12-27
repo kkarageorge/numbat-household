@@ -2,7 +2,7 @@
    person may see; nothing here decides privacy. Saves go through NumbatHost (test mode never keeps them). */
 (function () {
 "use strict";
-const H = window.NumbatHost, C = window.NumbatCalc, L = window.NumbatLong;
+const H = window.NumbatHost, C = window.NumbatCalc, L = window.NumbatLong, U = window.NumbatSuper;
 const $ = s => document.querySelector(s);
 const nf0 = new Intl.NumberFormat("en-AU", {maximumFractionDigits: 0});
 const nf2 = new Intl.NumberFormat("en-AU", {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -36,6 +36,7 @@ function parseRoute(){
   const [v, qs] = location.hash.replace(/^#/, "").split("?");
   route = {view: ["overview","budget","transactions","subscriptions","plans"].includes(v) ? v : "overview", q: Object.fromEntries(new URLSearchParams(qs || ""))};
   if (v === "mortgage" || v === "longterm"){ route.view = "plans"; route.sec = v === "mortgage" ? "loan" : "longterm"; }   // old links (KK 26-Dec-2026: three pages merged)
+  if (v === "super"){ route.view = "plans"; route.sec = "super"; }
   if (v === "spending") route.view = "budget";   // old links (KK 27-Dec-2026: the tab was called Spending)
 }
 function go(view, q){ const qs = new URLSearchParams(q || {}).toString(); location.hash = view + (qs ? "?" + qs : ""); }
@@ -79,6 +80,7 @@ function banner(text, err){ const b = $("#banners"); b.replaceChildren(h("div", 
 /* ---------- shell ---------- */
 function render(){
   if (!D) return;
+  if (route.sec === "super" && side !== "mine" && hasMine()){ side = "mine"; rebuild(); }   // the section lives on Mine only
   document.body.dataset.view = route.view;
   document.querySelectorAll("nav.tabs a").forEach(a => a.setAttribute("aria-current", a.getAttribute("href") === "#" + route.view ? "page" : "false"));
   document.querySelectorAll("#sides button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.side === side)));
@@ -708,7 +710,8 @@ function scBar(){
 function plans(){
   const v = scCurrent();
   const goals = side === "joint" ? [] : C.goals(D, setting("goals").list, D.me.side);   // private: never on the joint side
-  return h("div", null, asOf(), goals.length ? [h("h2", {class: "sec", id: "goals"}, "My goals"), goalsCard(goals, true)] : null, scBar(),
+  return h("div", null, asOf(), goals.length ? [h("h2", {class: "sec", id: "goals"}, "My goals"), goalsCard(goals, true)] : null,
+    side === "mine" && setting("super").fy ? [h("h2", {class: "sec", id: "super"}, "Super"), superSection()] : null, scBar(),
     h("h2", {class: "sec", id: "oneoffs"}, "One-off spending, next 12 months"), oneOffs(v),
     h("h2", {class: "sec", id: "loan"}, "Home loan"), loanSection(v),
     h("h2", {class: "sec", id: "longterm"}, "Long term"), longtermSection(v));
@@ -753,6 +756,51 @@ function oneOffs(v){
   return box;
 }
 
+/* ---------- Super (KK 28-Dec-2026): private. Its figures are a setting on the owner's own side, so the database never sends them to anyone else;
+   shown on Mine only, and kept out of the scenarios, which are shared. ---------- */
+function superSection(){
+  const S = setting("super"), rate = +setting("mortgage").rate || 0, R = U.room(S), x = Math.max(0, +S.planned || 0), E = U.effect(S, x, rate);
+  const save = patch => { const o = Object.assign({}, S, patch); delete o._owner; delete o._by; delete o._at; return change("settingSave", {owner: D.me.side, key: "super", value: o}); };
+  const end = `${S.fy}-06-30`, closed = D.today > end, fyName = y => `${y - 1}-${String(y).slice(2)}`;
+  const age = S.balanceAt ? C.mDiff(C.ym(S.balanceAt), C.ym(D.today)) : 0;
+  const box = h("div");
+  if (closed) box.append(h("div", {class: "banner"}, `These figures are for ${fyName(S.fy)}, which has ended. Update them from the ATO before using them.`));
+  box.append(h("div", {class: "tiles"},
+    tile("Super balance", money(S.balance), `${dfmt(S.balanceAt)}${age > 1 ? `, ${age} months old` : ""}`),
+    tile("Room left before tax", money(R.total), `By ${dfmt(end)}, after employer super`),
+    tile("Lost if not used", money(E.lost), R.expiring ? `Unused ${fyName(S.fy - 5)} room, ends ${dfmt(end)}` : "Nothing ends this year"),
+    tile("Real cost of the extra", money(E.cost), x ? `${money(x)} in, ${money(E.refund)} back at tax time` : "Nothing extra chosen")));
+  const pick = (label, v) => h("button", {class: "btn", type: "button", "aria-pressed": String(Math.round(v) === Math.round(x)), onclick: () => save({planned: Math.round(v * 100) / 100})}, label);
+  const c = h("div", {class: "card"}, h("h2", null, "What if I put extra into super?"),
+    h("div", {class: "filters"}, h("label", null, "Extra before tax ", moneyInput(x, v => save({planned: Math.max(0, v || 0)}))), pick("Nothing extra", 0),
+      R.useExpiring ? pick("Use the room that ends", R.useExpiring) : null, R.total ? pick("Use all the room", R.total) : null));
+  if (E.over >= 1) c.append(h("p", {class: "neg"}, `This is ${money(E.over)} over the room left. Going over the cap means extra tax.`));
+  c.append(h("p", {style: "font-size:17px"}, x
+    ? h("span", null, `${money(x)} into super costs about `, h("b", null, money(E.cost)), ` after tax and adds `, h("b", null, money(E.lands)), ` to super. In ${E.years} years that is about `, h("b", null, money(E.inSuper)), `, against `, h("b", null, money(E.onLoan)), " from putting the same cost on the home loan.")
+    : "Choose an amount to compare it with putting the same money on the home loan."));
+  if (x) c.append(h("p", {class: "muted", style: "font-size:13px"}, `Super comes out ahead if it earns more than about ${E.breakEven.toFixed(1)}% a year. ${E.highTax > 0 ? `Includes ${money(E.highTax)} of extra high-income tax (Division 293). ` : ""}The full ${money(x)} goes in first and the tax comes back after the return.`));
+  c.append(h("p", {class: "muted", style: "font-size:13px"}, "Super is locked away until you can retire; money on the loan can be drawn back out. This shows the sums, not advice. Check the amount with the accountant first. It is not part of the forecast."));
+  box.append(c);
+  const left = R.carry.map((k, i) => { let u = Math.max(0, x - R.capLeft); for (let j = 0; j < i; j++) u -= Math.min(u, R.carry[j].a); return k.a - Math.min(u, k.a); });
+  box.append(h("div", {class: "grid2"},
+    h("div", {class: "card"}, h("h2", null, "Where the room comes from"), h("div", {class: "tbl-scroll"}, h("table", null,
+      h("thead", null, h("tr", null, h("th", null, "Year"), h("th", {class: "num"}, "Room"), h("th", {class: "num"}, "Left after the extra"), h("th", null, "Use by"))),
+      h("tbody", null, h("tr", null, h("td", null, `${fyName(S.fy)} cap`), h("td", {class: "num"}, money(R.capLeft)), h("td", {class: "num"}, money(Math.max(0, R.capLeft - x))), h("td", null, dfmt(end))),
+        R.carry.map((k, i) => h("tr", null, h("td", null, fyName(k.y)), h("td", {class: "num"}, money(k.a)), h("td", {class: "num"}, money(left[i])), h("td", null, dfmt(`${k.y + 5}-06-30`))))))),
+      h("p", {class: "muted", style: "font-size:13px"}, "This year's cap fills first, then the oldest year.")),
+    h("div", {class: "card"}, h("h2", null, "Starting figures"),
+      numRow("Super balance", +S.balance || 0, v => save({balance: v || 0, balanceAt: D.today})),
+      numRow(`Pay before tax, ${fyName(S.fy)}`, +S.gross || 0, v => save({gross: v || 0})),
+      numRow("Tax deductions", +S.deductions || 0, v => save({deductions: v || 0})),
+      numRow(`Employer super, all of ${fyName(S.fy)}`, +S.employer || 0, v => save({employer: v || 0})),
+      slider("Super earns a year", +S.ret || 0, 0, 10, 0.5, v => v + "%", v => save({ret: v})),
+      slider("Years ahead", +S.years || 20, 5, 30, 1, v => String(v), v => save({years: v})),
+      h("p", {class: "muted", style: "font-size:13px"}, `${S.source ? S.source + " " : ""}Loan rate ${rate}%, from the home loan section. Last changed by ${S._by || "—"}${S._at ? " on " + dfmt(S._at) : ""}.`))));
+  if (Array.isArray(S.todo) && S.todo.length) box.append(h("div", {class: "card"}, h("h2", null, "To do"), h("table", null, h("tbody", null, S.todo.map((t, i) => h("tr", null,
+    h("td", {style: "width:1%;white-space:nowrap"}, h("button", {class: "switch", role: "switch", "aria-checked": String(!!t.done), "aria-label": `Done: ${t.t}`, onclick: () => save({todo: S.todo.map((q, j) => j === i ? Object.assign({}, q, {done: !q.done}) : q)})})),
+    h("td", {class: t.done ? "muted" : ""}, t.t, t.done ? " (done)" : "")))))));
+  return box;
+}
 function loanSection(v){
   const mortExtra = +v.extra || 0;
   const M = setting("mortgage"), loan = (D.accounts || []).find(a => a.role === "loan");
