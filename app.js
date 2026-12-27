@@ -124,9 +124,9 @@ function overview(){
   return f;
 }
 /* Goals to spend nothing on something: clear days in a row, times since it began, and the year before to compare. */
-function goalsCard(list){
+function goalsCard(list, titled){
   const times = x => x.n ? `${x.n} time${x.n === 1 ? "" : "s"}, ${money(x.spent)}` : "None";
-  return h("div", {class: "card goals"}, h("h2", null, "Goals"), h("div", {class: "tbl-scroll"}, h("table", null,
+  return h("div", {class: "card goals"}, titled ? null : h("h2", null, "Goals"), h("div", {class: "tbl-scroll"}, h("table", null,
     h("thead", null, h("tr", null, h("th", null, "Goal"), h("th", null, "Clear days or money left"), h("th", null, "Since it began"), h("th", {class: "hide-sm"}, "Year before"))),
     h("tbody", null, list.map(g => h("tr", null,
       h("td", null, h("strong", null, g.name), h("div", {class: "muted", style: "font-size:13px"}, g.last ? `Last one ${dfmt(g.last)}` : "None so far"), g.note ? h("div", {class: "muted", style: "font-size:13px;max-width:46ch"}, g.note) : null),
@@ -707,7 +707,8 @@ function scBar(){
 }
 function plans(){
   const v = scCurrent();
-  return h("div", null, asOf(), scBar(),
+  const goals = side === "joint" ? [] : C.goals(D, setting("goals").list, D.me.side);   // private: never on the joint side
+  return h("div", null, asOf(), goals.length ? [h("h2", {class: "sec", id: "goals"}, "My goals"), goalsCard(goals, true)] : null, scBar(),
     h("h2", {class: "sec", id: "oneoffs"}, "One-off spending, next 12 months"), oneOffs(v),
     h("h2", {class: "sec", id: "loan"}, "Home loan"), loanSection(v),
     h("h2", {class: "sec", id: "longterm"}, "Long term"), longtermSection(v));
