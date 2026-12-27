@@ -96,12 +96,14 @@ function register(D, line){
 function goals(D, list, owner){
   const mine = new Set((D.lines || []).filter(l => l.owner === owner && !l.transfer).map(l => l.id)), today = String(D.today).slice(0, 10);
   const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5), sum = r => ({n: r.length, spent: Math.round(-r.reduce((s, x) => s + +x[2], 0) * 100) / 100});
+  // "early": also count purchases on the goal's lines made before that time; only some bank rows carry one ("EFTPOS 07/11 09:31")
+  const early = (g, x) => { const t = g.early && (g.lines || []).includes(x[5]) && /EFTPOS \d\d\/\d\d (\d\d:\d\d)/.exec(x[3] || ""); return !!t && t[1] >= "04:00" && t[1] < g.early; };
   return (list || []).filter(g => g && g.name && /^\d{4}-\d\d-\d\d$/.test(g.from) && (g.line || g.match)).map(g => {
     const words = String(g.match || "").toLowerCase().split("|").filter(Boolean), before = `${+g.from.slice(0, 4) - 1}${g.from.slice(4)}`;
-    const rows = (D.txns || []).filter(x => mine.has(x[5]) && +x[2] < 0 && !x[7] && x[6] !== "fee" && (g.line ? x[5] === g.line : words.some(w => String(x[3] || "").toLowerCase().includes(w))))
+    const rows = (D.txns || []).filter(x => mine.has(x[5]) && +x[2] < 0 && !x[7] && x[6] !== "fee" && (g.line ? x[5] === g.line : words.some(w => String(x[3] || "").toLowerCase().includes(w)) || early(g, x)))
       .map(x => [x[0], String(x[1]).slice(0, 10), x[2]]);
     const last = rows.reduce((m, x) => x[1] > m ? x[1] : m, ""), started = today >= g.from;
-    return {name: g.name, line: g.line || null, from: g.from, started, last: last || null, since: sum(rows.filter(x => x[1] >= g.from)), before: sum(rows.filter(x => x[1] >= before && x[1] < g.from)),
+    return {name: g.name, note: g.note || null, line: g.line || null, from: g.from, started, last: last || null, since: sum(rows.filter(x => x[1] >= g.from)), before: sum(rows.filter(x => x[1] >= before && x[1] < g.from)),
       streak: !started ? 0 : last >= g.from ? days(last, today) : days(g.from, today) + 1};
   });
 }

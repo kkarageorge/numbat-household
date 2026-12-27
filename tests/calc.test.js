@@ -104,6 +104,8 @@ t("goals count own purchases by line or payee, with clear days since the last on
   const [a, b, c] = C.goals(G, [{name: "No teapots", match: "teapot", from: "2027-01-01"}, {name: "No kites", line: 3, from: "2027-01-01"}, {name: "Later", line: 3, from: "2027-02-01"}, {name: "Bad"}], "kk");
   assert.deepEqual([a.since, a.before, a.streak, a.last], [{n: 1, spent: 10}, {n: 1, spent: 20}, 6, "2027-01-04"]);
   assert.deepEqual([b.since.n, b.before.n, b.streak], [0, 1, 10]); assert.equal(c.started, false);
+  G.txns.push([8, "2027-01-08", -5, "EFTPOS 08/01 08:15TEA ROOM", 9, 3, "rule", false], [9, "2027-01-09", -5, "EFTPOS 09/01 12:15TEA ROOM", 9, 3, "rule", false], [10, "2027-01-09", -5, "EFTPOS 09/01 08:15KITE", 9, 1, "rule", false]);
+  const [e] = C.goals(G, [{name: "Early", match: "teapot", early: "10:30", lines: [3], from: "2027-01-01"}], "kk"); assert.deepEqual([e.since, e.last], [{n: 2, spent: 15}, "2027-01-08"]);
   assert.equal(C.goals(G, undefined, "kk").length, 0);
 });
 console.log(`\n${n} passed`);
