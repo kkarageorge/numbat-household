@@ -23,9 +23,13 @@ Add `?test=1` to the address for test mode: every change runs through the real d
 | `app.js` | The screens |
 | `calc.js` | Forecast sums: months, bill matching, balance line, lowest point, allowance split, loan payoff |
 | `longterm.js` | Long-term model (Australian resident tax, Medicare, HECS) |
+| `super.js` | Super sums: room left, cost after tax, super against the loan |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Install as an app; offline shell only (data is never cached) |
 | `vendor/supabase.js` | Supabase browser library, kept here so it can't change by itself |
-| `tests/` | `node tests/calc.test.js`, `node tests/browser/run.js` (Playwright, made-up data) |
+| `tests/` | `node tests/calc.test.js`, `node tests/super.test.js`, `node tests/browser/run.js` (Playwright, made-up data) |
+
+## Super
+The Super section on Plans shows on Mine only. Its figures are the private setting `super` on the owner's own side: `fy`, `cap`, `balance`, `balanceAt`, `gross`, `deductions`, `employer`, `carry` ([financial year end, unused amount]), `planned`, `ret`, `years`, `source`, `todo`. Never save it as `joint`. Link: `#super`.
 
 ## Release and roll back
 - Pushing to `main` publishes on GitHub Pages within a few minutes. Work on a branch and open a pull request.

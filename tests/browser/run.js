@@ -9,7 +9,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   r.writeHead(200, {"content-type": types[path.extname(f)] || "text/plain"}); fs.createReadStream(f).pipe(r); }).listen(8765);
 (async () => {
   const b = await chromium.launch(); const errors = []; let fails = 0; const jobs = [];   // each job has its own browser context, so they run side by side
-  const views = ["overview", "budget", "budget?line=4", "spending?line=7", "transactions", "subscriptions", "plans", "mortgage", "longterm"];
+  const views = ["overview", "budget", "budget?line=4", "spending?line=7", "transactions", "subscriptions", "plans", "mortgage", "longterm", "super"];
   for (const [w, hgt] of [[384, 800], [720, 900], [1360, 900]]) for (const scheme of ["light", "dark"]) for (const who of ["kk", "b"]) {
     if (who === "b" && (scheme === "dark" || w === 720)) continue;
     jobs.push(async () => {
@@ -63,6 +63,16 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     for (const [b, want] of [["Joint", 0], ["All", 3], ["Mine", 3]]){ await pg.locator("#sides button", {hasText: b}).first().click(); await pg.waitForTimeout(100); const got = await pg.locator("#goals + .goals tbody tr").count(); if (got !== want) bad(`Plans on ${b}: ${got} goals`); }
     await pg.screenshot({path: `${out}/goals-plans.png`}); if (await pg.locator("nav.tabs a[href='#transactions']").count()) bad("Transactions tab still there");
     await pg.setViewportSize({width: 1360, height: 900}); await pg.locator("#sides button", {hasText: "All"}).first().click(); }
+  { const bad = m => { fails++; console.log("SUPER:", m); }; await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#super"); await pg.waitForSelector(".sctab");
+    for (const [b, want] of [["Joint", 0], ["All", 0], ["Mine", 1]]){ await pg.locator("#sides button", {hasText: b}).first().click(); await pg.waitForTimeout(100); const got = await pg.locator("#super").count(); if (got !== want) bad(`on ${b}: ${got}`); }
+    const T = n => pg.locator("#super + div .tile .val").nth(n).textContent(); if (await T(1) !== "$22,000" || await T(2) !== "$8,000") bad("room " + await T(1) + ", lost " + await T(2));
+    await pg.click("#super + div button:has-text('Use the room that ends')"); await pg.waitForTimeout(200); if (await T(2) !== "$0" || await T(3) !== "$10,980") bad("use what ends: lost " + await T(2) + ", cost " + await T(3));
+    const sent = await pg.evaluate(() => window.__calls.filter(c => c[0] === "hh_setting_save").pop()[1].p); if (sent.owner !== "kk" || sent.key !== "super" || sent.value.planned !== 18000) bad("saved " + JSON.stringify(sent));
+    const inp = pg.locator("#super + div input.money").first(); await inp.fill("30000"); await pg.keyboard.press("Tab"); await pg.waitForTimeout(200); if (!/\$8,000 over the room left/.test(await pg.innerText("#super + div"))) bad("no warning over the cap");
+    await pg.click("#super + div button:has-text('Use the room that ends')"); await pg.waitForTimeout(200); await pg.locator("#super").scrollIntoViewIfNeeded(); await pg.screenshot({path: `${out}/super.png`, fullPage: true});
+    await pg.setViewportSize({width: 384, height: 800}); await pg.waitForTimeout(150); if (await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) > 1) bad("sideways scroll on a phone"); await pg.locator("#super + div").screenshot({path: `${out}/super-phone.png`}); await pg.setViewportSize({width: 1360, height: 900});
+    await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=b#super"); await pg.waitForSelector(".sctab"); if (await pg.locator("#super").count() || /111,000|made-up fund/.test(await pg.innerText("body"))) bad("PRIVACY: second person sees super");
+    await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#plans"); await pg.waitForSelector(".sctab"); await pg.locator("#sides button", {hasText: "All"}).first().click(); console.log("super: Mine only, room, cap warning and save work"); }
   await pg.goto("http://localhost:8765/?who=kk#subscriptions"); await pg.waitForSelector("main table");
   { const txt = await pg.textContent("main"); if (!/STREAMFLIX/.test(txt) || !/Up from \$18\.99/.test(txt)) { fails++; console.log("subscriptions: STREAMFLIX or its price rise missing"); }
     await pg.click("main tr:has-text('STREAMFLIX') button:has-text('Hide')"); await pg.waitForSelector("details:has-text('hidden as not a subscription')");
