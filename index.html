@@ -123,6 +123,17 @@ tr.total td{font-weight:700}
   .detail .tbl-scroll{overflow:visible}
   .detail th{top:-16px;padding-top:22px;z-index:2;box-shadow:inset 0 -1px 0 var(--line)}
 }
+/* Budget fills the window exactly, so only the list and the line scroll, not the page as well (KK 27 Dec 2026) */
+@media (min-width:901px) and (min-height:500px){
+  body[data-view="budget"] #app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+  body[data-view="budget"] #app>*{flex:none}
+  body[data-view="budget"] #app>.wrap{flex:1;min-height:0;width:100%;display:flex;flex-direction:column}
+  body[data-view="budget"] main{flex:1;min-height:0;padding:12px 0 0}
+  body[data-view="budget"] main>div{height:100%;display:flex;flex-direction:column}
+  body[data-view="budget"] .split{flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
+  body[data-view="budget"] .list,body[data-view="budget"] .detail{position:static;max-height:100%;margin-bottom:0}
+  body[data-view="budget"] footer{padding:4px 0}
+}
 /* split a purchase */
 .splitrow td{background:var(--wash)}
 .spliteditor{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:min(560px,calc(100vw - 36px));position:sticky;left:8px;padding:6px 0}

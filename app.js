@@ -65,6 +65,7 @@ function banner(text, err){ const b = $("#banners"); b.replaceChildren(h("div", 
 /* ---------- shell ---------- */
 function render(){
   if (!D) return;
+  document.body.dataset.view = route.view;
   document.querySelectorAll("nav.tabs a").forEach(a => a.setAttribute("aria-current", a.getAttribute("href") === "#" + route.view ? "page" : "false"));
   document.querySelectorAll("#sides button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.side === side)));
   $("#sides").hidden = !hasMine();

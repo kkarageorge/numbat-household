@@ -21,6 +21,8 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
       await pg.waitForTimeout(150);
       const sw = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (sw > 1) { fails++; console.log(`SIDEWAYS SCROLL ${sw}px at ${w} ${scheme} ${who} ${v}`); }
+      if (w === 1360 && /^(budget|spending)/.test(v)) { const g = await pg.evaluate(() => { const d = document.querySelector(".detail"), r = e => e.getBoundingClientRect(); return {over: document.documentElement.scrollHeight - innerHeight, out: r(document.querySelector("#signout")).bottom <= innerHeight, lap: r(d).bottom <= r(document.querySelector("footer")).top + 1, inner: !/line=/.test(location.hash) || d.scrollHeight > d.clientHeight}; });
+        if (g.over > 0 || !g.out || !g.lap || !g.inner) { fails++; console.log(`PAGE SCROLL at ${w} ${who} ${v}: ${JSON.stringify(g)}`); } }
       if (scheme === "light" || w === 1360) await pg.screenshot({path: `${out}/${who}-${w}-${scheme}-${v.replace(/\W+/g, "_")}.png`, fullPage: w !== 1360});
     }
     if (who === "b") { const txt = await pg.evaluate(() => document.body.innerText); if (/My everyday|Hobby shop|HOBBY SHOP/.test(txt)) { fails++; console.log("PRIVACY: private data visible to the second person"); } const sides = await pg.isVisible("#sides"); if (sides) { fails++; console.log("PRIVACY: side buttons shown to the second person"); } }
