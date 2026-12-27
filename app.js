@@ -177,31 +177,38 @@ function upcomingTable(){
 
 /* ---------- Budget (was Spending) ---------- */
 let lastSel = null; const ownClosed = new Set(), listOpen = new Set();   // Spending list: Joint / Mine start open, categories start closed
+let listMode = "forecast";   // Budget list figures: next 12 months' forecast, or the last 12 months' actuals (KK 27 Dec 2026)
 let pastOpen = false;   // the Earlier months row in the month table
 const KIND = {decided: "Decided", known: "Bill", run_rate: "Run rate", off: "Off"};
 /* Every line has an ID: J for joint, M for mine, and three digits (KK 27 Dec 2026). The database hands them out and they never change. */
 const lname = l => (l.code ? l.code + " " : "") + l.name;
 function budget(){
-  const lines = B.lines.filter(l => !l.retired || route.q.retired);
+  const actual = listMode === "actual", past = new Map(B.lines.map(l => [l.id, actual || l.transfer ? C.register(D, l).total : 0]));
+  const fig = l => actual ? past.get(l.id) : l.next12 || 0;
+  // a retired line with money on it still shows in Actuals, or the totals would come up short
+  const lines = B.lines.filter(l => !l.retired || route.q.retired || (actual && past.get(l.id)));
   let sel = lines.find(l => String(l.id) === route.q.line);
   if (sel && lastSel !== sel.id){ if (!sel.transfer) listOpen.add(`${sel.owner}:${sel.dir}:${sel.grp}`); ownClosed.delete(sel.owner); }   // the picked line's category opens with it, and can be closed again
   lastSel = sel ? sel.id : null;
   const wrap = h("div", {class: "split" + (sel ? " has-detail" : "")});
   const list = h("div", {class: "card list"});
   // KK 27-Dec-2026: four clear levels (Joint / Mine, Money in / out, category, line), A to Z, categories closed until opened
-  const total = ls => ls.reduce((s, l) => s + (l.inCash ? l.next12 || 0 : 0), 0);   // information-only lines (loan interest) are not cash, so no total counts them
+  const total = ls => ls.reduce((s, l) => s + (l.inCash ? fig(l) : 0), 0);   // information-only lines (loan interest) are not cash, so no total counts them
   const fold = (cls, open, label, amount, flip) => h("button", {type: "button", class: "fold " + cls, "aria-expanded": String(open), onclick: () => { flip(); render(); }},
     h("span", null, h("span", {class: "tw", "aria-hidden": "true"}, open ? "▾" : "▸"), label), amount);
   const flip = (set, key) => () => { set.has(key) ? set.delete(key) : set.add(key); };
   const lineBtn = l => h("button", {type: "button", class: "ln", "aria-current": String(sel === l), onclick: () => go("budget", {line: l.id})},
     h("span", null, l.code ? h("span", {class: "code"}, l.code) : null, h("span", {class: "nm"}, l.name), l.reviewedAt || l.transfer ? null : h("span", {class: "todo", role: "img", title: "Not reviewed yet", "aria-label": "Not reviewed yet"}), l.inCash ? null : h("span", {class: "own"}, "info only")),
-    h("span", {class: "num"}, money(l.transfer ? (l.dir === "out" ? -1 : 1) * C.register(D, l).total : l.next12)));
+    h("span", {class: "num"}, money(l.transfer ? (l.dir === "out" ? -1 : 1) * past.get(l.id) : fig(l))));
   const owners = [...new Set(lines.map(l => l.owner))].sort((x, y) => (x === "joint" ? 0 : 1) - (y === "joint" ? 0 : 1));
+  const modeBtn = (k, label, note) => h("button", {type: "button", "aria-pressed": String(listMode === k), title: note, onclick: () => { listMode = k; localStorage.setItem("numbat-household-list", k); render(); }}, label);
+  list.append(h("div", {class: "sides modes", role: "group", "aria-label": "Which figures the list shows"},
+    modeBtn("forecast", "Forecast", "What is budgeted for the next 12 months"), modeBtn("actual", "Actuals", "What came in and went out over the last 12 months")));
   for (const o of owners){
     const ol = lines.filter(l => l.owner === o), oOpen = !ownClosed.has(o);
     const net = Math.round(total(ol.filter(l => l.dir === "in" && !l.transfer)) - total(ol.filter(l => l.dir === "out" && !l.transfer)));
     list.append(fold("own-h", oOpen, ownerLabel(o), h("span", {class: "num" + (net < 0 ? " neg" : "")}, money(net)), flip(ownClosed, o)),
-      h("div", {class: "own-sub"}, h("span", null, "next 12 months" + (ol.some(l => l.transfer) ? ", before transfers" : "")), h("span", null, net < 0 ? "more out than in" : "more in than out")));
+      h("div", {class: "own-sub"}, h("span", null, (actual ? "last 12 months" : "next 12 months") + (ol.some(l => l.transfer) ? ", before transfers" : "")), h("span", null, net < 0 ? "more out than in" : "more in than out")));
     if (!oOpen) continue;
     for (const dir of ["in", "out"]){
       const ds = ol.filter(l => l.dir === dir && !l.transfer); if (!ds.length) continue;
@@ -210,7 +217,7 @@ function budget(){
       for (const g of groups){
         const gl = ds.filter(x => x.grp === g).sort((x, y) => x.name.localeCompare(y.name)), key = `${o}:${dir}:${g}`, open = only || listOpen.has(key);
         const info = gl.every(l => !l.inCash);
-        if (!only) list.append(fold("grp-h", open, g, h("span", {class: "num"}, info ? h("span", {class: "own"}, "info only") : null, info ? " " + money(gl.reduce((s, l) => s + (l.next12 || 0), 0)) : money(total(gl))), flip(listOpen, key)));
+        if (!only) list.append(fold("grp-h", open, g, h("span", {class: "num"}, info ? h("span", {class: "own"}, "info only") : null, info ? " " + money(gl.reduce((s, l) => s + fig(l), 0)) : money(total(gl))), flip(listOpen, key)));
         if (open) gl.forEach(l => list.append(lineBtn(l)));
       }
     }
@@ -862,6 +869,7 @@ function incomeTables(sc, p, A, Bn, biz){
 function start(){
   if (H.test) $("#testflag").hidden = false;
   side = localStorage.getItem("numbat-household-side"); if (!["mine", "joint", "all"].includes(side)) side = "all";
+  if (localStorage.getItem("numbat-household-list") === "actual") listMode = "actual";
   document.querySelectorAll("#sides button").forEach(b => b.addEventListener("click", () => { side = b.dataset.side; localStorage.setItem("numbat-household-side", side); rebuild(); render(); }));
   $("#signout").addEventListener("click", () => H.signOut());
   parseRoute();

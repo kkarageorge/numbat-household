@@ -48,6 +48,12 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     const tile = await pg.locator(".detail .tile:has-text('Next 12 months') .val").textContent(), tot = await pg.locator(".detail tr.tot td").nth(1).textContent(), side = await pg.locator(".list button.ln[aria-current=true] .num").textContent();
     if (tile !== tot || tile !== side) bad(`tile ${tile}, total ${tot} and list ${side} differ`);
     await pg.click(".foldrow"); if ((await trs()).length !== 21) bad("earlier months did not open"); await pg.click(".foldrow"); console.log("months: 12 ahead open, earlier folded, totals agree"); }
+  { const bad = m => { fails++; console.log("ACTUALS:", m); }, cur = () => pg.locator(".list button.ln[aria-current=true] .num").textContent(), tile = n => pg.locator(`.detail .tile:has-text('${n}') .val`).textContent();
+    const sub = () => pg.locator(".list .own-sub").first().textContent();
+    await pg.click(".modes button:has-text('Actuals')"); if (await cur() !== await tile("Last 12 months") || !/^last 12 months/.test(await sub())) bad("list does not show the last 12 months");
+    await pg.screenshot({path: `${out}/actuals.png`});
+    await pg.reload(); await pg.waitForSelector(".list .modes"); if (!/^last 12 months/.test(await sub())) bad("choice not remembered");
+    await pg.click(".modes button:has-text('Forecast')"); if (await cur() !== await tile("Next 12 months")) bad("list does not go back to the forecast"); else console.log("actuals: switch works both ways and is remembered"); }
   await pg.goto("http://localhost:8765/?who=kk#subscriptions"); await pg.waitForSelector("main table");
   { const txt = await pg.textContent("main"); if (!/STREAMFLIX/.test(txt) || !/Up from \$18\.99/.test(txt)) { fails++; console.log("subscriptions: STREAMFLIX or its price rise missing"); }
     await pg.click("main tr:has-text('STREAMFLIX') button:has-text('Hide')"); await pg.waitForSelector("details:has-text('hidden as not a subscription')");
