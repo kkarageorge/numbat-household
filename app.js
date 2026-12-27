@@ -99,7 +99,7 @@ function overview(){
     tile("Cash now", money(B.cashNow), `Everyday accounts and cards, ${dfmt(maxBalDate())}`),
     tile("Lowest point ahead", money(low.amount), `${C.mLabel(low.m)}${low.amount < 0 ? " · below zero" : ""}`, low.amount < 0),
     tile("This month so far", money(tm.spent), `of ${money(tm.forecast)} forecast (${pct}%)`),
-    tile("Saved this year", money(B.saved.fy), `Money in less money out, after transfers, since 1 July · last year ${money(B.saved.ly)}`, B.saved.fy < 0)));
+    tile("Saved this year", money(B.saved.fy), `Cash inflows less cash outflows, after transfers, since 1 July · last year ${money(B.saved.ly)}`, B.saved.fy < 0)));
   f.append(h("div", {class: "card chart"}, h("h2", null, "Cash balance, month by month"), balanceChart(), h("div", {class: "legend"},
     h("span", null, h("i", {style: "background:var(--bal)"}), "Actual"), h("span", null, h("i", {style: "background:var(--bal);opacity:.55"}), "Forecast"),
     h("span", null, h("i", {style: "background:var(--warn)"}), "Lowest point"))));
@@ -212,7 +212,7 @@ function budget(){
     if (!oOpen) continue;
     for (const dir of ["in", "out"]){
       const ds = ol.filter(l => l.dir === dir && !l.transfer); if (!ds.length) continue;
-      list.append(h("div", {class: "dir"}, h("span", null, dir === "in" ? "Money in" : "Money out"), h("span", {class: "num"}, money(total(ds)))));
+      list.append(h("div", {class: "dir"}, h("span", null, dir === "in" ? "Cash Inflows" : "Cash Outflows"), h("span", {class: "num"}, money(total(ds)))));
       const groups = [...new Set(ds.map(l => l.grp))].sort((x, y) => x.localeCompare(y)), only = groups.length === 1;   // a lone category needs no heading
       for (const g of groups){
         const gl = ds.filter(x => x.grp === g).sort((x, y) => x.name.localeCompare(y.name)), key = `${o}:${dir}:${g}`, open = only || listOpen.has(key);
@@ -243,7 +243,7 @@ function addLine(){
   const name = h("input", {type: "text", placeholder: "Name", "aria-label": "Name"});
   const grp = h("input", {type: "text", placeholder: "Group", list: "grp-list2", "aria-label": "Group"});
   const dl = h("datalist", {id: "grp-list2"}, ...[...new Set(D.lines.map(x => x.grp))].sort().map(g => h("option", {value: g})));
-  const dir = h("select", {"aria-label": "Money in or out"}, h("option", {value: "out"}, "Money out"), h("option", {value: "in"}, "Money in"));
+  const dir = h("select", {"aria-label": "Cash inflow or outflow"}, h("option", {value: "out"}, "Cash Outflows"), h("option", {value: "in"}, "Cash Inflows"));
   const own = h("select", {"aria-label": "Whose"}, h("option", {value: "joint"}, "Joint"), hasMine() ? h("option", {value: D.me.side, selected: side === "mine"}, "Mine") : null);
   const ok = h("button", {class: "btn primary", onclick: async () => { if (!name.value.trim() || !grp.value.trim()) return;
     await change("lineSave", {owner: own.value, dir: dir.value, grp: grp.value.trim(), name: name.value.trim(), essential: false}); }}, "Add");
@@ -273,7 +273,7 @@ function lineDetail(l){
   const hist = (D.history || []).filter(x => x.l === l.id);
   c.append(h("button", {class: "btn quiet back", onclick: () => go("budget")}, "‹ Back"));
   c.append(h("div", {class: "detail-head"},
-    h("div", null, h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name), h("div", {class: "muted", style: "font-size:13px"}, `${l.dir === "in" ? "Money in" : "Money out"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`)),
+    h("div", null, h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name), h("div", {class: "muted", style: "font-size:13px"}, `${l.dir === "in" ? "Cash Inflow" : "Cash Outflow"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`)),
     h("div", {style: "text-align:right"}, h("div", {class: "reviewed" + (l.reviewedAt ? "" : " unrev")}, l.reviewedAt ? `Last Reviewed ${dfmt(l.reviewedAt)} by ${l.reviewedBy}` : "Not reviewed"),
       h("button", {class: "btn", style: "margin-top:4px", onclick: () => change("review", {line: l.id})}, "Mark reviewed"))));
   const span = `${C.mLabel(C.addM(B.W.cur, 1))} – ${C.mLabel(C.addM(B.W.cur, 12))}`;
@@ -499,7 +499,7 @@ function lineCell([id, date, amt, payee, acct, line, how, own, split, bank], lma
     h("option", {value: "own", selected: own && how === "override"}, "Move between our accounts"),
     ...visLines.filter(l => !l.retired && (amt < 0 ? l.dir === "out" : l.dir === "in") || l.id === line).map(l => h("option", {value: l.id, selected: l.id === line}, lname(l) + (side === "all" ? ` (${ownerLabel(l.owner)})` : ""))),
     // 26 Dec 2026: a refund goes back on the spending line it came from (and a repayment of money in on its line)
-    h("optgroup", {label: amt > 0 ? "Refund of spending" : "Money in given back"}, ...visLines.filter(l => !l.retired && (amt < 0 ? l.dir === "in" : l.dir === "out") && l.id !== line).map(l => h("option", {value: l.id}, lname(l) + (side === "all" ? ` (${ownerLabel(l.owner)})` : "")))));
+    h("optgroup", {label: amt > 0 ? "Refund of spending" : "Cash inflow given back"}, ...visLines.filter(l => !l.retired && (amt < 0 ? l.dir === "in" : l.dir === "out") && l.id !== line).map(l => h("option", {value: l.id}, lname(l) + (side === "all" ? ` (${ownerLabel(l.owner)})` : "")))));
   const always = h("label", {class: "how", style: "display:block"}, h("input", {type: "checkbox"}), " always do this for this payee");
   sel.addEventListener("change", () => change("setLine", {txn: id, line: /^\d+$/.test(sel.value) ? +sel.value : null, own: sel.value === "own", always: always.querySelector("input").checked}));
   // 27 Dec 2026: amt includes the card's overseas fee; a split must add up to the bank amount, so it uses bank when sent
@@ -547,7 +547,7 @@ function splitEditor(){
   box.append(h("strong", null, `Split ${money2(Math.abs(E.total))}`));
   E.parts.forEach((p, i) => {
     const sel = h("select", {"aria-label": `Line for part ${i + 1}`, onchange: e => { p.line = +e.target.value || null; check(); }}, h("option", {value: ""}, "Pick a line"), ...opts(main, p.line),
-      h("optgroup", {label: main === "out" ? "Money in lines" : "Refund of spending"}, ...opts(main === "out" ? "in" : "out", p.line)));
+      h("optgroup", {label: main === "out" ? "Cash Inflows" : "Refund of spending"}, ...opts(main === "out" ? "in" : "out", p.line)));
     if (p.line && sel.value !== String(p.line)) p.line = null;   // e.g. "Not sorted yet" can't hold a part
     const inp = h("input", {class: "money", inputmode: "decimal", "aria-label": `Amount for part ${i + 1}`, value: p.amount ? nf2.format(p.amount) : "",
       oninput: e => { p.auto = false; p.amount = Math.abs(parseMoney(e.target.value) || 0); check(); }});
