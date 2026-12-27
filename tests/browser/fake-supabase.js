@@ -14,6 +14,8 @@
     [21,"kk","in","Transfers","From joint",true,"k_from_joint"],[22,"kk","out","Fun","Hobby shop",true,null],[23,"kk","out","Other","Not sorted yet",true,"k_unsorted"]
   ].filter(l => WHO === "kk" || l[1] === "joint").map(([id, owner, dir, grp, name, inCash, key]) => ({id, code: (owner === "joint" ? "J" : "M") + (100 + id * 5), owner, dir, grp, name, transfer: [7, 8, 21].includes(id), twin: WHO !== "kk" ? null : id === 8 ? 21 : id === 21 ? 8 : null, essential: false, inCash, key, retired: false, rat: id === 4 ? "- Average of the last year\n  - higher at Christmas\n**Check in March**" : null, reviewedAt: id === 4 ? "2026-12-01T00:00:00Z" : null, reviewedBy: id === 4 ? "Test" : null}));
   const amt = {1: 10000, 2: 9000, 3: 3200, 4: 1400, 7: 3000, 8: 3000, 9: 1900, 11: 400, 21: 3000, 22: 150};
+  const DETAILS = tx => { if (WHO !== "kk") return []; const c = tx.filter(t => t[5] === 4 && t[6] === "rule");   // made up
+    return [[c[0][0], "Two blue teapots and a kettle (order TEST-1)", "gmail", true, "https://mail.example.com/1"], [c[1][0], "Garden hose", "outlook", false, null], [c[2][0], "Bad link", "gmail", true, "javascript:alert(1)"]]; };
   const budget = [], actuals = [], txns = [];
   for (let m = mAdd(cur, -24); m <= mAdd(cur, 18); m = mAdd(m, 1)){
     for (const l of lines){
@@ -51,7 +53,7 @@
       plan: [[2027, 410000], [2030, 370000], [2034, 120000], [2036, 0]], _by: "Set up", _at: ymd(today)}};
   window.__calls = [];
   function load(){ return {me: {name: WHO === "kk" ? "Alex" : "Bea", side: WHO, email: WHO + "@example.invalid"}, today: ymd(today), synced: new Date(today - 3600e3).toISOString(),
-    accounts, lines, budget, actuals, txns, pending: [[9999, ymd(today), -12.5, "PENDING CAFE", 101]], plans, history: [{l: 4, at: "2026-12-01T03:00:00Z", by: "Test", action: "Changed 1 month", total: 16800, rat: null}], settings, stalePending: 0}; }
+    accounts, lines, budget, actuals, txns, details: DETAILS(txns), pending: [[9999, ymd(today), -12.5, "PENDING CAFE", 101]], plans, history: [{l: 4, at: "2026-12-01T03:00:00Z", by: "Test", action: "Changed 1 month", total: 16800, rat: null}], settings, stalePending: 0}; }
   window.supabase = {createClient(){ const subs = []; return {
     auth: {onAuthStateChange(f){ setTimeout(() => f("INITIAL_SESSION", {user: {email: WHO + "@example.invalid"}}), 10); return {data: {subscription: {unsubscribe(){}}}}; },
       getSession: async () => ({data: {session: {}}}), refreshSession: async () => ({}), signOut: async () => ({}), signInWithOtp: async () => ({})},

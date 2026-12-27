@@ -44,6 +44,7 @@ const api = {
   review: a => api.write("review", "hh_mark_reviewed", a),
   setLine: a => api.write("setLine", "hh_set_line", a),
   splitSave: a => api.write("splitSave", "hh_split_save", a),
+  detailSave: a => api.write("detailSave", "hh_detail_save", a),
   lineSave: a => api.write("lineSave", "hh_line_save", a),
   planSave: a => api.write("planSave", "hh_plan_save", a),
   planDelete: a => api.write("planDelete", "hh_plan_delete", a),

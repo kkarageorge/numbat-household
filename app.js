@@ -285,6 +285,21 @@ function lineDetail(l){
   c.append(registerBox(l));
   return c;
 }
+/* What was bought (KK 27 Dec 2026): from the person's own emails or typed by them, shown in the description above the bank's wording. Private to them. */
+let detailFor = null, detailMap = new Map(), detailOpen = null;   // detailOpen: the transaction whose description is being typed on Transactions
+function details(){ if (detailFor !== D){ detailFor = D; detailMap = new Map((D.details || []).map(d => [d[0], {text: d[1], source: d[2], sure: d[3], url: /^https:\/\//.test(d[4] || "") ? d[4] : null}])); } return detailMap; }
+function payeeCell(id, payee){
+  const d = details().get(id);
+  if (!d) return h("td", {class: "payee"}, payee || "");
+  return h("td", {class: "payee"}, h("div", {class: "bought"}, d.text), h("div", {class: "how"}, payee || "",
+    d.source !== "typed" && !d.sure ? h("span", {class: "likely"}, " · Likely match") : null,
+    d.url ? h("span", null, " · ", h("a", {href: d.url, target: "_blank", rel: "noopener noreferrer"}, "Open email")) : null));
+}
+function detailBox(id){
+  const d = details().get(id), i = h("input", {type: "text", maxlength: 300, value: d ? d.text : "", placeholder: "What was this for?"});
+  i.addEventListener("change", () => { const v = i.value.trim(); if (v !== (d ? d.text : "")){ detailOpen = null; change("detailSave", {txn: id, detail: v}); } });
+  return h("label", {class: "detailbox"}, h("span", {class: "how"}, "Description, only you see this"), i);
+}
 /* The last 12 months of transactions sorted to this line, right under the inputs (KK 27 Dec 2026). They can be moved or split here too. */
 let regLine = null, regLimit = 50, regOpen = null;   // regOpen: the transaction being changed
 function registerBox(l){
@@ -297,10 +312,10 @@ function registerBox(l){
   const lmap = linesById(), amap = acctById(), tb = h("tbody");
   for (const row of R.rows.slice(0, regLimit)){
     const [id, date, amt, payee, acct] = row, a = amap.get(acct), open = regOpen === id;
-    tb.append(h("tr", null, h("td", {style: "white-space:nowrap"}, dfmt(date)), h("td", {class: "payee"}, payee || ""), h("td", {class: "hide-sm"}, a ? a.label : h("span", {class: "muted"}, "Other account")),
+    tb.append(h("tr", null, h("td", {style: "white-space:nowrap"}, dfmt(date)), payeeCell(id, payee), h("td", {class: "hide-sm"}, a ? a.label : h("span", {class: "muted"}, "Other account")),
       h("td", {class: "num" + (amt < 0 ? "" : " pos")}, money2(+amt)),
       h("td", {class: "num"}, h("button", {class: "btn quiet", "aria-expanded": String(open), "aria-label": `Change ${payee || "transaction"} ${dfmt(date)}`, onclick: () => { regOpen = open ? null : id; splitEdit = null; render(); }}, open ? "Close" : "Change"))));
-    if (open) tb.append(h("tr", {class: "splitrow"}, h("td", {colspan: 5}, splitEdit && splitEdit.id === id ? splitEditor() : h("div", {class: "regedit"}, lineCell(row, lmap, amap, visLines)))));
+    if (open) tb.append(h("tr", {class: "splitrow"}, h("td", {colspan: 5}, splitEdit && splitEdit.id === id ? splitEditor() : h("div", {class: "regedit"}, lineCell(row, lmap, amap, visLines), detailBox(id)))));
   }
   box.append(h("div", {class: "tbl-scroll"}, h("table", null, h("thead", null, h("tr", null, h("th", null, "Date"), h("th", null, "Payee"), h("th", {class: "hide-sm"}, "Account"), h("th", {class: "num"}, "Amount"), h("th", null, ""))), tb)));
   if (n > regLimit) box.append(h("button", {class: "btn", style: "margin-top:8px", onclick: () => { regLimit += 200; render(); }}, `Show more (${n - regLimit} left)`));
@@ -429,7 +444,7 @@ function transactions(){
   const q = route.q;
   const box = h("div");
   box.append(asOf());
-  const search = h("input", {type: "search", placeholder: "Search payee, amount or line ID", value: q.q || "", "aria-label": "Search"});
+  const search = h("input", {type: "search", placeholder: "Search description, amount or line ID", value: q.q || "", "aria-label": "Search"});
   let tmr; search.addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(() => { history.replaceState(null, "", "#transactions?" + new URLSearchParams(Object.assign({}, q, {q: search.value})).toString()); route.q.q = search.value; txLimit = 200; render(); const s2 = document.querySelector(".filters input[type=search]"); if (s2){ s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } }, 300); });
   const visLines = D.lines.filter(l => owners.includes(l.owner)).sort((a, b) => a.name.localeCompare(b.name));
   const lineSel = h("select", {"aria-label": "Line", onchange: e => go("transactions", Object.assign({}, q, {line: e.target.value}))},
@@ -451,7 +466,7 @@ function transactions(){
     if (q.line === "own" && !own) return false;
     if (q.line && !["unsorted", "own"].includes(q.line) && String(line) !== q.line) return false;
     if (q.acct && String(acct) !== q.acct) return false;
-    if (term && !((l && (l.code || "").toLowerCase() === term) || String(payee || "").toLowerCase().includes(term) || String(Math.abs(amt)).includes(term.replace(/[$,]/g, "")))) return false;
+    if (term && !((l && (l.code || "").toLowerCase() === term) || String(payee || "").toLowerCase().includes(term) || (details().get(id) || {text: ""}).text.toLowerCase().includes(term) || String(Math.abs(amt)).includes(term.replace(/[$,]/g, "")))) return false;
     return true;
   });
   // Pending: shown apart, not counted until the bank posts them
@@ -466,12 +481,12 @@ function transactions(){
 }
 const HOW = {override: "moved by hand", split: "split by hand", pair: "move between accounts", loan: "loan account", rule: "rule", fee: "fee, filed with its purchase", unsorted: "", pending: "pending"};
 /* The controls for one transaction: move it to another line, always do so for the payee, or split it. */
-function lineCell([id, date, amt, payee, acct, line, how, own, split], lmap, amap, visLines){
+function lineCell([id, date, amt, payee, acct, line, how, own, split], lmap, amap, visLines, extra){
   if (how === "split"){   // one row per part; the whole split arrives only when all of it is this person's to see
     const l = lmap.get(line);
     return h("div", null, h("div", null, l ? lname(l) : "", side === "all" && l ? ` (${ownerLabel(l.owner)})` : ""),
       h("div", {class: "how"}, split ? `Part of a ${money2(Math.abs(split.total))} ${split.total < 0 ? "purchase" : "payment in"}` : "Part of a split purchase"),
-      split ? h("button", {class: "btn quiet", onclick: () => openSplit(id, split.total, split.parts.map(([ln, v]) => ({line: ln, amount: Math.abs(v)})), true)}, "Edit split") : null);
+      split ? h("button", {class: "btn quiet", onclick: () => openSplit(id, split.total, split.parts.map(([ln, v]) => ({line: ln, amount: Math.abs(v)})), true)}, "Edit split") : null, extra);
   }
   const sel = h("select", {"aria-label": "Line"}, h("option", {value: "", selected: how !== "override"}, how === "override" ? "Back to the rules" : "(as the rules sort it)"),
     h("option", {value: "own", selected: own && how === "override"}, "Move between our accounts"),
@@ -482,7 +497,7 @@ function lineCell([id, date, amt, payee, acct, line, how, own, split], lmap, ama
   sel.addEventListener("change", () => change("setLine", {txn: id, line: /^\d+$/.test(sel.value) ? +sel.value : null, own: sel.value === "own", always: always.querySelector("input").checked}));
   const splitBtn = own || (amap.get(acct) || {}).role === "loan" ? null : h("button", {class: "btn quiet", title: "Put parts of this on different lines",
     onclick: () => openSplit(id, +amt, [{line: line || null, amount: Math.abs(amt)}, {line: null, amount: 0, auto: true}], false)}, "Split");
-  return h("div", null, sel, always, h("div", {class: "how"}, HOW[how] || ""), splitBtn);
+  return h("div", null, sel, always, h("div", {class: "how"}, HOW[how] || ""), splitBtn, extra);
 }
 function txTable(rows, lmap, amap, visLines, readOnly){
   const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "Date"), h("th", null, "Payee"), h("th", {class: "hide-sm"}, "Account"), h("th", {class: "num"}, "Amount"), h("th", null, "Line"))));
@@ -490,8 +505,9 @@ function txTable(rows, lmap, amap, visLines, readOnly){
   let editorShown = false;
   for (const [id, date, amt, payee, acct, line, how, own, split] of rows){
     const a = amap.get(acct);
-    const cell = readOnly ? h("span", {class: "muted"}, "—") : lineCell([id, date, amt, payee, acct, line, how, own, split], lmap, amap, visLines);
-    tb.append(h("tr", null, h("td", {style: "white-space:nowrap"}, dfmt(date)), h("td", {class: "payee"}, payee || "",),
+    const cell = readOnly ? h("span", {class: "muted"}, "—") : lineCell([id, date, amt, payee, acct, line, how, own, split], lmap, amap, visLines,
+      detailOpen === id ? detailBox(id) : h("button", {class: "btn quiet", "aria-label": `Describe ${payee || "transaction"} ${dfmt(date)}`, onclick: () => { detailOpen = id; render(); const e = $(".detailbox input"); if (e) e.focus(); }}, details().has(id) ? "Edit description" : "Describe"));
+    tb.append(h("tr", null, h("td", {style: "white-space:nowrap"}, dfmt(date)), payeeCell(id, payee),
       h("td", {class: "hide-sm"}, a ? a.label : h("span", {class: "muted"}, "Other account")), h("td", {class: "num" + (amt < 0 ? "" : " pos")}, money2(+amt)), h("td", null, cell)));
     if (!readOnly && splitEdit && splitEdit.id === id && !editorShown){ editorShown = true; tb.append(h("tr", {class: "splitrow"}, h("td", {colspan: 5}, splitEditor()))); }
   }

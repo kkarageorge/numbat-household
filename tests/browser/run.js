@@ -136,6 +136,21 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
       const cut = await pg.evaluate(() => { const c = document.querySelector(".detail").getBoundingClientRect(), x = document.querySelector(".register table").getBoundingClientRect(); return Math.round(x.right - c.right); }); if (cut > 0) bad(`table runs ${cut}px past the card at ${w}`); }
     await pg.setViewportSize({width: 1360, height: 900});
     console.log("register:", head); }
+  await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#budget?line=4"); await pg.waitForSelector(".register table");
+  { const bad = m => { fails++; console.log("DETAILS:", m); }, reg = pg.locator(".register"), t = await reg.textContent();
+    if (!/Two blue teapots/.test(t) || !/Likely match/.test(t)) bad("descriptions missing from the register");
+    if (await reg.locator("td.payee a").count() !== 1 || await reg.locator("a[href^=javascript]").count()) bad("only the https email link should show");
+    await reg.locator("button:has-text('Change')").first().click();
+    await reg.locator(".detailbox input").fill("Birthday cake"); await reg.locator(".detailbox input").press("Tab"); await pg.waitForTimeout(300);
+    if (!(await pg.evaluate(() => window.__calls.some(x => x[0] === "hh_detail_save" && x[1].p.detail === "Birthday cake")))) bad("typed description not sent");
+    await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#transactions?q=teapots"); await pg.waitForSelector("main table");
+    if (await pg.locator("main table tbody tr").count() !== 1) bad("search does not find the description");
+    await pg.locator("button:has-text('Edit description')").click(); if (await pg.locator(".detailbox input").count() !== 1) bad("description box did not open");
+    await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=b#transactions"); await pg.waitForSelector("main .filters");
+    if (/teapots/.test(await pg.textContent("main"))) bad("second person sees a description");
+    for (const w of [384, 720, 1360]) { await pg.setViewportSize({width: w, height: 900}); await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#transactions"); await pg.waitForSelector("main .filters");
+      if (await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) > 1) bad("sideways scroll at " + w); await pg.screenshot({path: `${out}/details-${w}.png`}); }
+    console.log("descriptions: register, search, typing and privacy checked"); }
   await pg.goto("http://localhost:8765/?test=1&who=kk#overview"); await pg.waitForSelector(".tiles");
   if (!(await pg.isVisible("#testflag"))) { fails++; console.log("TEST MODE: no label"); }
   await ctx.close();
