@@ -8,10 +8,11 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   const f = path.join(root, p); if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
   r.writeHead(200, {"content-type": types[path.extname(f)] || "text/plain"}); fs.createReadStream(f).pipe(r); }).listen(8765);
 (async () => {
-  const b = await chromium.launch(); const errors = []; let fails = 0;
+  const b = await chromium.launch(); const errors = []; let fails = 0; const jobs = [];   // each job has its own browser context, so they run side by side
   const views = ["overview", "spending?line=4", "spending?line=7", "transactions", "subscriptions", "plans", "mortgage", "longterm"];
   for (const [w, hgt] of [[384, 800], [720, 900], [1360, 900]]) for (const scheme of ["light", "dark"]) for (const who of ["kk", "b"]) {
     if (who === "b" && (scheme === "dark" || w === 720)) continue;
+    jobs.push(async () => {
     const ctx = await b.newContext({viewport: {width: w, height: hgt}, colorScheme: scheme}); const pg = await ctx.newPage();
     pg.on("pageerror", e => errors.push(`${w} ${scheme} ${who}: ${e.message}`));
     pg.on("console", m => { if (m.type() === "error") errors.push(`${w} ${scheme} ${who} console: ${m.text()}`); });
@@ -24,8 +25,10 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     }
     if (who === "b") { const txt = await pg.evaluate(() => document.body.innerText); if (/My everyday|Hobby shop|HOBBY SHOP/.test(txt)) { fails++; console.log("PRIVACY: private data visible to the second person"); } const sides = await pg.isVisible("#sides"); if (sides) { fails++; console.log("PRIVACY: side buttons shown to the second person"); } }
     await ctx.close();
+    });
   }
-  // interactions at desktop
+  // interactions at desktop (first in the queue, as it is the longest)
+  jobs.unshift(async () => {
   const ctx = await b.newContext({viewport: {width: 1360, height: 900}}); const pg = await ctx.newPage();
   pg.on("pageerror", e => errors.push("interact: " + e.message));
   await pg.goto("http://localhost:8765/?who=kk#spending?line=4"); await pg.waitForSelector("input.money");
@@ -62,9 +65,41 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     const n1 = await pg.locator(".list button.ln").count(); await pg.locator(".fold.grp-h").first().click(); await pg.waitForTimeout(150);
     const n2 = await pg.locator(".list button.ln").count();
     if (!(n1 < n0 && n2 < n1)) { fails++; console.log("SPENDING: folding did not hide lines", n0, n1, n2); } else console.log(`spending folds: ${n0} -> ${n1} (Joint folded) -> ${n2} (a category folded)`); }
+  await pg.goto("http://localhost:8765/?who=kk#transactions?q=woolworths"); await pg.waitForSelector("main table");
+  { const bad = m => { fails++; console.log("SPLIT:", m); };
+    await pg.locator("main button:has-text('Split')").first().click(); await pg.waitForSelector(".spliteditor");
+    const save = pg.locator(".spliteditor button:has-text('Save split')");
+    if (!(await save.isDisabled())) bad("can save with nothing entered");
+    const total = parseFloat((await pg.textContent(".spliteditor strong")).replace(/[^\d.]/g, ""));
+    await pg.locator(".splitpart input").first().fill("5.10");
+    const rest = parseFloat(await pg.locator(".splitpart input").nth(1).inputValue());
+    if (Math.abs(rest - (total - 5.1)) > 0.001) bad(`rest not filled in: ${rest} of ${total}`);
+    await pg.locator(".splitpart select").first().selectOption("4"); await pg.locator(".splitpart select").nth(1).selectOption("4");
+    if (!(await save.isDisabled())) bad("two parts on one line allowed");
+    await pg.locator(".splitpart select").nth(1).selectOption("22");
+    await pg.locator(".splitpart input").nth(1).fill("1"); if (!(await save.isDisabled())) bad("wrong total allowed");
+    await pg.locator(".splitpart input").nth(1).fill(String(rest)); await save.click(); await pg.waitForTimeout(300);
+    const c = await pg.evaluate(() => window.__calls.filter(x => x[0] === "hh_split_save").map(x => x[1].p));
+    if (c.length !== 1 || c[0].parts.length !== 2 || c[0].parts[0].amount !== 5.1 || c[0].parts[1].line !== 22) bad("save sent " + JSON.stringify(c));
+    await pg.goto("http://localhost:8765/?who=kk#transactions?q=split shop"); await pg.waitForSelector("button:has-text('Edit split')");
+    await pg.locator("button:has-text('Edit split')").first().click();
+    if (await pg.locator(".splitpart").count() !== 2 || await pg.locator(".spliteditor").count() !== 1) bad("edit did not open the two parts once");
+    await pg.click(".spliteditor button:has-text('Undo the split')"); await pg.waitForTimeout(200);
+    if (!(await pg.evaluate(() => window.__calls.some(x => x[0] === "hh_set_line" && x[1].p.txn === 8001 && x[1].p.line === null)))) bad("undo not sent");
+    await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=b#transactions?q=split shop"); await pg.waitForSelector("main table");
+    const t = await pg.textContent("main table"); if (!/Part of a split purchase/.test(t) || /Edit split|100\.00|40\.00/.test(t)) bad("second person sees too much: " + t.slice(0, 200));
+    for (const w of [384, 720]) { await pg.setViewportSize({width: w, height: 800}); await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#transactions?q=split shop"); await pg.locator("button:has-text('Edit split')").first().click(); await pg.waitForTimeout(150);
+      const sw = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (sw > 1) bad(`sideways scroll ${sw}px at ${w}`);
+      if (await pg.evaluate(() => [...document.querySelectorAll(".spliteditor input, .spliteditor button")].some(e => e.getBoundingClientRect().right > innerWidth - 8))) bad(`editor cut off at ${w}`);
+      await pg.screenshot({path: `${out}/split-${w}.png`}); }
+    await pg.setViewportSize({width: 1360, height: 900}); await pg.waitForTimeout(100); await pg.screenshot({path: `${out}/split-1360.png`});
+    console.log("split: rest filled in, wrong totals refused, edit, undo and the second person's view checked"); }
   await pg.goto("http://localhost:8765/?test=1&who=kk#overview"); await pg.waitForSelector(".tiles");
   if (!(await pg.isVisible("#testflag"))) { fails++; console.log("TEST MODE: no label"); }
-  await ctx.close(); await b.close(); srv.close();
+  await ctx.close();
+  });
+  await Promise.all([1, 2, 3, 4].map(async () => { while (jobs.length) await jobs.shift()(); }));
+  await b.close(); srv.close();
   console.log(errors.length ? "ERRORS:\n" + [...new Set(errors)].join("\n") : "no page errors"); console.log(fails ? `${fails} FAILED` : "all checks passed");
   process.exit(fails || errors.length ? 1 : 0);
 })();

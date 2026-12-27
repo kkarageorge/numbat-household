@@ -6,7 +6,7 @@
 - The page also re-sorts on open if the bank data is newer than the last sort, and shows a banner when the bank data is more than 2 days old or when transactions are not sorted.
 
 ## How transactions are sorted (first match wins)
-1. Moved by hand (`hh_override`).
+1. Split by hand (`hh_split`): the parts add up to the bank amount and can sit on Joint or private lines. A person sees only the parts on their own sides, and only someone who can see every part can change the split. If the bank later changes the amount, the split is ignored. Otherwise, moved by hand (`hh_override`).
 2. A move between two of our own accounts: equal and opposite amounts in two accounts within 3 days. If both accounts are on the same side it is not spending. If they are on different sides, each side sees it as money in or out on its transfer line.
 3. Rows on the loan account.
 4. Rules (`hh_rule`), lowest priority number first: payee rules, then bank category rules, then the own-transfer fallback.

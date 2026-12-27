@@ -24,7 +24,7 @@ async function rpc(fn, args){
     const {data, error} = await sb.rpc(fn, args || {});
     if (!error) return data;
     last = error;
-    if (error.code === "42501" || /not_allowed|not_found|save_mismatch|bad kind/.test(error.message || "")) break;
+    if (error.code === "42501" || /not_allowed|not_found|save_mismatch|bad kind|bad_split/.test(error.message || "")) break;
     try { if (t === 0) await sb.auth.refreshSession(); } catch (e) {}
     await wait(500 * (t + 1) * (t + 1));
   }
@@ -43,6 +43,7 @@ const api = {
   save: a => api.write("save", "hh_save", a),
   review: a => api.write("review", "hh_mark_reviewed", a),
   setLine: a => api.write("setLine", "hh_set_line", a),
+  splitSave: a => api.write("splitSave", "hh_split_save", a),
   lineSave: a => api.write("lineSave", "hh_line_save", a),
   planSave: a => api.write("planSave", "hh_plan_save", a),
   planDelete: a => api.write("planDelete", "hh_plan_delete", a),

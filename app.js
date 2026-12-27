@@ -410,14 +410,21 @@ function transactions(){
   if (rows.length > txLimit) box.append(h("button", {class: "btn", onclick: () => { txLimit += 500; render(); }}, `Show more (${rows.length - txLimit} left)`));
   return box;
 }
-const HOW = {override: "moved by hand", pair: "move between accounts", loan: "loan account", rule: "rule", unsorted: "", pending: "pending"};
+const HOW = {override: "moved by hand", split: "split by hand", pair: "move between accounts", loan: "loan account", rule: "rule", unsorted: "", pending: "pending"};
 function txTable(rows, lmap, amap, visLines, readOnly){
   const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "Date"), h("th", null, "Payee"), h("th", {class: "hide-sm"}, "Account"), h("th", {class: "num"}, "Amount"), h("th", null, "Line"))));
   const tb = h("tbody");
-  for (const [id, date, amt, payee, acct, line, how, own] of rows){
+  let editorShown = false;
+  for (const [id, date, amt, payee, acct, line, how, own, split] of rows){
     const a = amap.get(acct);
     let cell;
     if (readOnly) cell = h("span", {class: "muted"}, "—");
+    else if (how === "split"){   // one row per part; the whole split arrives only when all of it is this person's to see
+      const l = lmap.get(line);
+      cell = h("div", null, h("div", null, l ? l.name : "", side === "all" && l ? ` (${ownerLabel(l.owner)})` : ""),
+        h("div", {class: "how"}, split ? `Part of a ${money2(Math.abs(split.total))} ${split.total < 0 ? "purchase" : "payment in"}` : "Part of a split purchase"),
+        split ? h("button", {class: "btn quiet", onclick: () => openSplit(id, split.total, split.parts.map(([ln, v]) => ({line: ln, amount: Math.abs(v)})), true)}, "Edit split") : null);
+    }
     else {
       const sel = h("select", {"aria-label": "Line"}, h("option", {value: "", selected: how !== "override"}, how === "override" ? "Back to the rules" : "(as the rules sort it)"),
         h("option", {value: "own", selected: own && how === "override"}, "Move between our accounts"),
@@ -426,12 +433,54 @@ function txTable(rows, lmap, amap, visLines, readOnly){
         h("optgroup", {label: amt > 0 ? "Refund of spending" : "Money in given back"}, ...visLines.filter(l => !l.retired && (amt < 0 ? l.dir === "in" : l.dir === "out") && l.id !== line).map(l => h("option", {value: l.id}, l.name + (side === "all" ? ` (${ownerLabel(l.owner)})` : "")))));
       const always = h("label", {class: "how", style: "display:block"}, h("input", {type: "checkbox"}), " always do this for this payee");
       sel.addEventListener("change", () => change("setLine", {txn: id, line: /^\d+$/.test(sel.value) ? +sel.value : null, own: sel.value === "own", always: always.querySelector("input").checked}));
-      cell = h("div", null, sel, always, h("div", {class: "how"}, HOW[how] || ""));
+      const splitBtn = own || (amap.get(acct) || {}).role === "loan" ? null : h("button", {class: "btn quiet", title: "Put parts of this on different lines",
+        onclick: () => openSplit(id, +amt, [{line: line || null, amount: Math.abs(amt)}, {line: null, amount: 0, auto: true}], false)}, "Split");
+      cell = h("div", null, sel, always, h("div", {class: "how"}, HOW[how] || ""), splitBtn);
     }
     tb.append(h("tr", null, h("td", {style: "white-space:nowrap"}, dfmt(date)), h("td", {class: "payee"}, payee || "",),
       h("td", {class: "hide-sm"}, a ? a.label : h("span", {class: "muted"}, "Other account")), h("td", {class: "num" + (amt < 0 ? "" : " pos")}, money2(+amt)), h("td", null, cell)));
+    if (!readOnly && splitEdit && splitEdit.id === id && !editorShown){ editorShown = true; tb.append(h("tr", {class: "splitrow"}, h("td", {colspan: 5}, splitEditor()))); }
   }
   t.append(tb); return h("div", {class: "tbl-scroll"}, t);
+}
+
+/* ---------- Split a purchase (27 Dec 2026): parts go on different lines, joint or private, and must add up to the bank amount ---------- */
+let splitEdit = null;   // {id, total, parts: [{line, amount, auto}], was}
+const cents = v => Math.round((+v || 0) * 100);
+function openSplit(id, total, parts, was){ splitEdit = {id, total: +total, parts, was}; render(); const e = $(".splitrow select"); if (e) e.focus(); }
+function closeSplit(){ splitEdit = null; render(); }
+function splitEditor(){
+  const E = splitEdit, whole = cents(Math.abs(E.total)), main = E.total < 0 ? "out" : "in", box = h("div", {class: "spliteditor"});
+  const status = h("div", {role: "status"}), save = h("button", {class: "btn primary", onclick: async () => {
+    const args = {txn: E.id, parts: E.parts.map(p => ({line: p.line, amount: cents(p.amount) / 100}))};
+    save.disabled = true; splitEdit = null; if (!await change("splitSave", args)){ splitEdit = E; render(); } }}, "Save split");
+  const inputs = [];
+  const check = () => {
+    const auto = E.parts.find(p => p.auto);   // the untouched part always holds what is left
+    if (auto) auto.amount = Math.max(whole - E.parts.reduce((t, p) => t + (p === auto ? 0 : cents(p.amount)), 0), 0) / 100;
+    E.parts.forEach((p, i) => { if (p.auto && inputs[i]) inputs[i].value = p.amount ? nf2.format(p.amount) : ""; });
+    const left = whole - E.parts.reduce((t, p) => t + cents(p.amount), 0), lines = E.parts.map(p => p.line);
+    const why = left > 0 ? `${money2(left / 100)} still to place` : left < 0 ? `${money2(-left / 100)} too much` : E.parts.some(p => cents(p.amount) <= 0) ? "Each part needs an amount"
+      : lines.some(x => !x) ? "Pick a line for each part" : new Set(lines).size < lines.length ? "Two parts are on the same line" : "";
+    status.textContent = why || "Adds up to the bank amount"; status.className = why ? "neg" : "muted"; save.disabled = !!why;
+  };
+  const opts = (dir, cur) => D.lines.filter(l => l.dir === dir && (!l.retired || l.id === cur) && !/_unsorted$/.test(l.key || "")).sort((a, b) => a.owner.localeCompare(b.owner) || a.name.localeCompare(b.name))
+    .map(l => h("option", {value: l.id, selected: l.id === cur}, l.name + (hasMine() ? ` (${ownerLabel(l.owner)})` : "")));
+  box.append(h("strong", null, `Split ${money2(Math.abs(E.total))}`));
+  E.parts.forEach((p, i) => {
+    const sel = h("select", {"aria-label": `Line for part ${i + 1}`, onchange: e => { p.line = +e.target.value || null; check(); }}, h("option", {value: ""}, "Pick a line"), ...opts(main, p.line),
+      h("optgroup", {label: main === "out" ? "Money in lines" : "Refund of spending"}, ...opts(main === "out" ? "in" : "out", p.line)));
+    if (p.line && sel.value !== String(p.line)) p.line = null;   // e.g. "Not sorted yet" can't hold a part
+    const inp = h("input", {class: "money", inputmode: "decimal", "aria-label": `Amount for part ${i + 1}`, value: p.amount ? nf2.format(p.amount) : "",
+      oninput: e => { p.auto = false; p.amount = Math.abs(parseMoney(e.target.value) || 0); check(); }});
+    inputs.push(inp);
+    box.append(h("div", {class: "splitpart"}, sel, inp, E.parts.length > 2 ? h("button", {class: "btn quiet", "aria-label": `Remove part ${i + 1}`, onclick: () => { E.parts.splice(i, 1); render(); }}, "Remove") : null));
+  });
+  box.append(status, h("div", {class: "splitacts"}, save, h("button", {class: "btn", onclick: closeSplit}, "Cancel"),
+    E.parts.length < 10 ? h("button", {class: "btn quiet", onclick: () => { E.parts.forEach(p => { p.auto = false; }); E.parts.push({line: null, amount: 0, auto: true}); render(); }}, "Add a part") : null,
+    E.was ? h("button", {class: "btn danger", onclick: () => { splitEdit = null; change("setLine", {txn: E.id, line: null, own: false, always: false}); }}, "Undo the split") : null));
+  check();
+  return box;
 }
 
 /* ---------- Subscriptions (23 Dec 2026) ---------- */

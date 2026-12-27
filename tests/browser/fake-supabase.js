@@ -36,6 +36,10 @@
     txns.push([tid++, ymd(new Date(today - (5 + k * 30.4) * 864e5)), k === 0 ? -22.99 : -18.99, "STREAMFLIX.COM MELBOURNE", 102, 11, "rule", false]);
     if (k >= 2) txns.push([tid++, ymd(new Date(today - (10 + k * 30.4) * 864e5)), -9.5, "CLOUDBOX STORAGE", 102, 10, "unsorted", false]);
   }
+  // a made-up split purchase: $60 joint and $40 private. The second person gets only the joint part, without the total.
+  const sp = {total: -100, parts: [[4, -60], [22, -40]]}, sd = ymd(today);
+  txns.unshift([8001, sd, -60, "SPLIT SHOP", 102, 4, "split", false, WHO === "kk" ? sp : null]);
+  if (WHO === "kk") txns.unshift([8001, sd, -40, "SPLIT SHOP", 102, 22, "split", false, sp]);
   const accounts = [{id: 101, label: "Joint everyday", owner: "joint", role: "cash", bal: 8200, balDate: ymd(today)}, {id: 102, label: "Joint card", owner: "joint", role: "card", bal: -1200, balDate: ymd(today)},
     {id: 103, label: "Home loan", owner: "joint", role: "loan", bal: -400000, balDate: ymd(today)}].concat(WHO === "kk" ? [{id: 201, label: "My everyday", owner: "kk", role: "cash", bal: 2500, balDate: ymd(today)}] : []);
   let plans = [{id: "p1", owner: "joint", name: "New fence", m: mAdd(cur, 3) + "-01", amount: 6000, on: true, note: ""}];

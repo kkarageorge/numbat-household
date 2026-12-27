@@ -11,7 +11,7 @@ A cash flow website for two people: one shared ("Joint") side they both see and 
 - A privacy test (run as a stand-in second person, a stranger and a signed-out visitor; it rolls itself back) proves this. It and the database migrations are kept privately, because they name accounts.
 
 ## Screens
-Overview · Spending (forecast by line, Numbat style) · Transactions (search, move to a line, "always for this payee") · Big plans (one-offs and their effect on the lowest point) · Mortgage (extra-per-month what-if) · Long-term (loan or living model).
+Overview · Spending (forecast by line, Numbat style) · Transactions (search, move to a line, "always for this payee", split a purchase over several lines) · Big plans (one-offs and their effect on the lowest point) · Mortgage (extra-per-month what-if) · Long-term (loan or living model).
 
 Add `?test=1` to the address for test mode: every change runs through the real database functions inside a transaction that is always undone, so nothing is kept.
 

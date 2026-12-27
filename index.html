@@ -115,6 +115,14 @@ tr.total td{font-weight:700}
   .detail .tbl-scroll{overflow:visible}
   .detail th{top:-16px;padding-top:22px;z-index:2;box-shadow:inset 0 -1px 0 var(--line)}
 }
+/* split a purchase */
+.splitrow td{background:var(--wash)}
+.spliteditor{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:min(560px,calc(100vw - 36px));position:sticky;left:8px;padding:6px 0}
+.spliteditor .btn{min-height:40px}
+.splitpart{display:flex;gap:8px;align-items:center}
+.splitpart select{flex:1;min-width:0;min-height:40px}
+.splitpart input.money{min-height:40px}
+.splitacts{display:flex;gap:8px;flex-wrap:wrap}
 /* Plans page: scenario tabs, then the three sections */
 .sctabs{display:flex;gap:2px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
 .sctab{border:0;background:none;font:inherit;color:var(--fg);padding:8px 12px;border-bottom:3px solid transparent;cursor:pointer;margin-bottom:-1px}
