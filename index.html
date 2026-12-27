@@ -49,6 +49,11 @@ nav.tabs a[aria-current="page"]{border-bottom-color:var(--accent);font-weight:70
 .sides button{border:0;background:var(--card);padding:6px 12px;cursor:pointer;min-height:36px}
 .sides button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);font-weight:700}
 .stamp{font-size:13px;color:var(--muted);white-space:nowrap}
+.btn.icon{padding:0;width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;border-color:transparent;background:transparent;flex:none}
+.btn.icon:hover{background:var(--cell)}
+.btn.icon[aria-busy="true"] svg{animation:turn .8s linear infinite}
+@keyframes turn{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.btn.icon[aria-busy="true"] svg{animation:none;opacity:.4}}
 .testflag{background:#FFE58A;color:#3B2F00;font-weight:700;padding:6px 16px;text-align:center}
 .banner{margin:12px 0;padding:10px 14px;border-radius:8px;background:var(--wash);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .banner.err{background:transparent;border:1px solid var(--warn);color:var(--warn)}
@@ -210,6 +215,8 @@ footer{padding:24px 0;text-align:center;font-size:13px;color:var(--muted)}
   .wrap{padding:0 10px}
   .brand span{display:none}
   header.top .wrap{gap:8px}
+  #refresh{order:1;margin-left:auto}
+  .stamp{order:2}
   nav.tabs{order:3;flex-basis:100%}
   nav.tabs a{padding:10px 8px 8px}
   .tile .val{font-size:21px}
@@ -233,6 +240,7 @@ footer{padding:24px 0;text-align:center;font-size:13px;color:var(--muted)}
       <button type="button" data-side="mine">Mine</button><button type="button" data-side="joint">Joint</button><button type="button" data-side="all">All</button>
     </div>
     <span class="stamp" id="stamp"></span>
+    <button type="button" class="btn icon" id="refresh" title="Refresh" aria-label="Refresh"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg></button>
   </div></header>
   <div class="wrap">
     <div id="banners"></div>

@@ -50,6 +50,8 @@ const api = {
   planDelete: a => api.write("planDelete", "hh_plan_delete", a),
   settingSave: a => api.write("settingSave", "hh_setting_save", a),
   email: () => session && session.user && session.user.email,
+  /* true when a newer release has just been found; no answer (offline, no service worker) counts as no */
+  async newVersion(){ try { const r = await navigator.serviceWorker.getRegistration(); if (!r) return false; await r.update(); return !!(r.installing || r.waiting); } catch (e){ return false; } },
   async signOut(){ await sb.auth.signOut(); location.replace(HOME + (TEST ? "?test=1" : "")); },
 };
 window.NumbatHost = api;

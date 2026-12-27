@@ -42,7 +42,7 @@ function go(view, q){ const qs = new URLSearchParams(q || {}).toString(); locati
 
 function stamp(){
   const el = $("#stamp"); if (!D) return;
-  el.textContent = (savedAt ? `Saved ${time(savedAt)} · ` : "") + `Bank data ${dfmt(String(D.synced || "").slice(0, 10))}`;
+  el.textContent = (savedAt ? `${savedAt.word} ${time(savedAt.at)} · ` : "") + `Bank data ${dfmt(String(D.synced || "").slice(0, 10))}`;
   el.title = "Bank data comes from PocketSmith each night. Last synced " + (D.synced ? new Date(D.synced).toLocaleString("en-AU") : "never");
 }
 function rebuild(){ if (D && !hasMine()) side = "joint"; B = C.build(D, side); }
@@ -53,12 +53,26 @@ async function refresh(quiet){
   finally { loading = false; }
 }
 /* Every change goes through here: save, then reload so all screens agree. In test mode the answer already holds the new state. */
-async function change(fn, args){
+let saving = Promise.resolve();
+function change(fn, args){ return saving = send(fn, args); }
+async function send(fn, args){
   try {
     const r = await H[fn](args);
     if (r && r.data){ D = r.data; } else { D = await H.load(); }
-    savedAt = new Date(); rebuild(); render(); return true;
+    savedAt = {word: "Saved", at: new Date()}; rebuild(); render(); return true;
   } catch (e){ banner("Could not save that change: " + e.message, true); render(); return false; }
+}
+/* Refresh button (KK 27-Dec-2026): let a save finish first, load the data again in place, and reload the page only if a newer version of the app is out. */
+async function refreshNow(){
+  const b = $("#refresh"); if (b.disabled) return;
+  b.disabled = true; b.setAttribute("aria-busy", "true");
+  try {
+    await saving; while (loading) await new Promise(r => setTimeout(r, 50));
+    $("#banners").replaceChildren(); await refresh(false);
+    savedAt = {word: "Updated", at: new Date()}; stamp();
+    if (await H.newVersion()) location.reload();
+  } catch (e){ /* refresh has already said what went wrong */ }
+  finally { b.disabled = false; b.removeAttribute("aria-busy"); }
 }
 function banner(text, err){ const b = $("#banners"); b.replaceChildren(h("div", {class: "banner" + (err ? " err" : ""), role: "alert"}, text, h("button", {class: "btn quiet", onclick: () => b.replaceChildren()}, "Dismiss"))); }
 
@@ -889,6 +903,7 @@ function start(){
   side = localStorage.getItem("numbat-household-side"); if (!["mine", "joint", "all"].includes(side)) side = "all";
   if (localStorage.getItem("numbat-household-list") === "actual") listMode = "actual";
   document.querySelectorAll("#sides button").forEach(b => b.addEventListener("click", () => { side = b.dataset.side; localStorage.setItem("numbat-household-side", side); rebuild(); render(); }));
+  $("#refresh").addEventListener("click", refreshNow);
   $("#signout").addEventListener("click", () => H.signOut());
   parseRoute();
   window.addEventListener("hashchange", () => { parseRoute(); render(); if (route.view !== "budget") scrollTo(0, 0); });

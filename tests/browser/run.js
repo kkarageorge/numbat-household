@@ -170,6 +170,16 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     for (const w of [384, 720, 1360]) { await pg.setViewportSize({width: w, height: 900}); await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#transactions"); await pg.waitForSelector("main .filters");
       if (await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) > 1) bad("sideways scroll at " + w); await pg.screenshot({path: `${out}/details-${w}.png`}); }
     console.log("descriptions: register, search, typing and privacy checked"); }
+  await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#budget?line=4"); await pg.waitForSelector(".register table");
+  { const bad = m => { fails++; console.log("REFRESH:", m); };
+    const loads = () => pg.evaluate(() => window.__calls.filter(x => x[0] === "hh_load").length), was = await loads();
+    await pg.click("#refresh"); await pg.waitForFunction(() => /Updated/.test(document.querySelector("#stamp").textContent), null, {timeout: 4000}).catch(() => bad("no Updated stamp"));
+    if (await loads() !== was + 1) bad(`loaded ${await loads() - was} times`);
+    await pg.waitForFunction(() => !document.querySelector("#refresh").disabled); if (!/line=4/.test(pg.url()) || !(await pg.locator(".register table").count())) bad("lost its place");
+    for (const w of [384, 720, 1360]) { await pg.setViewportSize({width: w, height: 900}); await pg.waitForTimeout(100);
+      const g = await pg.evaluate(() => { const r = document.querySelector("#refresh").getBoundingClientRect(), s = document.querySelector("#sides").getBoundingClientRect(); return {right: r.right <= innerWidth, side: document.documentElement.scrollWidth - innerWidth, row: Math.abs((r.top + r.bottom) - (s.top + s.bottom)) < 12}; });
+      if (!g.right || g.side > 1 || !g.row) bad(`layout at ${w}: ${JSON.stringify(g)}`); await pg.screenshot({path: `${out}/refresh-${w}.png`, clip: {x: 0, y: 0, width: w, height: 200}}); }
+    console.log("refresh: loads once, keeps its place, fits the bar"); }
   await pg.goto("http://localhost:8765/?test=1&who=kk#overview"); await pg.waitForSelector(".tiles");
   if (!(await pg.isVisible("#testflag"))) { fails++; console.log("TEST MODE: no label"); }
   await ctx.close();
