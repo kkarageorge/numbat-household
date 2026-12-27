@@ -75,8 +75,8 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     const names = await pg.evaluate(() => { const out = []; let cur = []; for (const e of document.querySelector(".list").children){ if (e.matches(".dir")){ out.push(cur); cur = []; } if (e.matches(".grp-h")) cur.push(e.children[0].lastChild.textContent); } out.push(cur); return out; });
     if (names.some(a => a.join() !== [...a].sort((x, y) => x.localeCompare(y)).join())) bad("categories not A to Z " + JSON.stringify(names));
     if (names.some(a => a.length === 1)) bad("a lone category still has a heading"); const n0 = await ln(); if (!n0) bad("lines of a lone category should show");
-    const sums = await pg.evaluate(() => { const v = e => +e.lastElementChild.textContent.replace(/[$,]/g, ""), d = [...document.querySelectorAll(".list .dir")].map(v); return [v(document.querySelector(".own-h")), d[0] - d[1] + d[2]]; });
-    if (sums[0] !== 91800) bad("Joint net should leave out information-only interest, got " + sums[0]);
+    const sums = await pg.evaluate(() => { const v = e => +e.lastElementChild.textContent.replace(/[$,]/g, ""), d = [...document.querySelectorAll(".list .dir")].map(v); return [v(document.querySelector(".own-h")), d[0] - d[1]]; });
+    if (sums[0] !== 163800) bad("Joint net should leave out information-only interest, got " + sums[0]);
     if (Math.abs(sums[0] - sums[1]) > 1) bad("net is not in less out " + sums);
     await grp.first().click(); await pg.waitForTimeout(100); const n1 = await ln(); if (n1 <= n0) bad("category did not open");
     await grp.first().click(); await pg.waitForTimeout(100); if (await ln() !== n0) bad("category did not close");
@@ -85,8 +85,8 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     await pg.locator(".fold.grp-h[aria-expanded=true]").first().click(); await pg.waitForTimeout(100); if (await pg.locator(".list button.ln[aria-current=true]").count()) bad("the picked line's category can't be closed");
     if ((await pg.textContent("nav.tabs a[aria-current=page]")) !== "Budget") bad("an old Spending link should open Budget");
     if (!/^J120Groceries/.test(await pg.textContent(".detail h2"))) bad("line heading has no ID: " + await pg.textContent(".detail h2"));
-    { const secs = await pg.evaluate(() => [...document.querySelectorAll(".list .dir")].map(d => d.textContent)); if (!/^Transfers-\$72,000$/.test(secs[2]) || !/^Transfers\$36,000$/.test(secs[secs.length - 1])) bad("transfers section " + JSON.stringify(secs));
-      await pg.goto("http://localhost:8765/?who=kk#budget?line=21"); await pg.waitForSelector(".twin"); if (!/J140 A allowance, on Joint/.test(await pg.textContent(".twin"))) bad("twin note: " + await pg.textContent(".twin")); }
+    { const secs = await pg.evaluate(() => [...document.querySelectorAll(".list .dir")].map(d => d.textContent)); if (secs.filter(t => /^Transfersmoved, last 12 months$/.test(t)).length !== 2) bad("transfers section " + JSON.stringify(secs));
+      await pg.goto("http://localhost:8765/?who=kk#budget?line=21"); await pg.waitForSelector(".xfernote"); if (!/J140 A allowance on Joint/.test(await pg.textContent(".xfernote"))) bad("other half: " + await pg.textContent(".xfernote")); if (await pg.locator(".detail input.money").count()) bad("a transfer still has a budget to fill in"); }
     await pg.goto("http://localhost:8765/?who=kk#transactions?q=j120"); await pg.waitForSelector("main table tbody tr");
     if (!/^[1-9]/.test(await pg.evaluate(() => [...document.querySelectorAll("main p")].map(p => p.textContent).find(t => /transactions? ·/.test(t)) || ""))) bad("searching a line ID finds nothing");
     if (!(await pg.locator("main table select option", {hasText: "J120 Groceries"}).count())) bad("pickers have no IDs");

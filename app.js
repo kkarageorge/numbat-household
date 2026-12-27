@@ -99,7 +99,7 @@ function overview(){
     tile("Cash now", money(B.cashNow), `Everyday accounts and cards, ${dfmt(maxBalDate())}`),
     tile("Lowest point ahead", money(low.amount), `${C.mLabel(low.m)}${low.amount < 0 ? " · below zero" : ""}`, low.amount < 0),
     tile("This month so far", money(tm.spent), `of ${money(tm.forecast)} forecast (${pct}%)`),
-    tile("Saved this year", money(B.saved.fy), `Money in less money out since 1 July · last year ${money(B.saved.ly)}`, B.saved.fy < 0)));
+    tile("Saved this year", money(B.saved.fy), `Money in less money out, after transfers, since 1 July · last year ${money(B.saved.ly)}`, B.saved.fy < 0)));
   f.append(h("div", {class: "card chart"}, h("h2", null, "Cash balance, month by month"), balanceChart(), h("div", {class: "legend"},
     h("span", null, h("i", {style: "background:var(--bal)"}), "Actual"), h("span", null, h("i", {style: "background:var(--bal);opacity:.55"}), "Forecast"),
     h("span", null, h("i", {style: "background:var(--warn)"}), "Lowest point"))));
@@ -182,7 +182,7 @@ const KIND = {decided: "Decided", known: "Bill", run_rate: "Run rate", off: "Off
 /* Every line has an ID: J for joint, M for mine, and three digits (KK 27 Dec 2026). The database hands them out and they never change. */
 const lname = l => (l.code ? l.code + " " : "") + l.name;
 function budget(){
-  const lines = B.lines.filter(l => !l.retired || route.q.retired), both = lines.some(l => l.cancels);
+  const lines = B.lines.filter(l => !l.retired || route.q.retired);
   let sel = lines.find(l => String(l.id) === route.q.line);
   if (sel && lastSel !== sel.id){ if (!sel.transfer) listOpen.add(`${sel.owner}:${sel.dir}:${sel.grp}`); ownClosed.delete(sel.owner); }   // the picked line's category opens with it, and can be closed again
   lastSel = sel ? sel.id : null;
@@ -194,14 +194,14 @@ function budget(){
     h("span", null, h("span", {class: "tw", "aria-hidden": "true"}, open ? "▾" : "▸"), label), amount);
   const flip = (set, key) => () => { set.has(key) ? set.delete(key) : set.add(key); };
   const lineBtn = l => h("button", {type: "button", class: "ln", "aria-current": String(sel === l), onclick: () => go("budget", {line: l.id})},
-    h("span", null, l.code ? h("span", {class: "code"}, l.code) : null, h("span", {class: "nm"}, l.name), l.reviewedAt ? null : h("span", {class: "todo", role: "img", title: "Not reviewed yet", "aria-label": "Not reviewed yet"}), l.inCash ? null : h("span", {class: "own"}, "info only")),
-    h("span", {class: "num"}, money(l.transfer && l.dir === "out" ? -l.next12 : l.next12)));
+    h("span", null, l.code ? h("span", {class: "code"}, l.code) : null, h("span", {class: "nm"}, l.name), l.reviewedAt || l.transfer ? null : h("span", {class: "todo", role: "img", title: "Not reviewed yet", "aria-label": "Not reviewed yet"}), l.inCash ? null : h("span", {class: "own"}, "info only")),
+    h("span", {class: "num"}, money(l.transfer ? (l.dir === "out" ? -1 : 1) * C.register(D, l).total : l.next12)));
   const owners = [...new Set(lines.map(l => l.owner))].sort((x, y) => (x === "joint" ? 0 : 1) - (y === "joint" ? 0 : 1));
   for (const o of owners){
     const ol = lines.filter(l => l.owner === o), oOpen = !ownClosed.has(o);
-    const net = Math.round(total(ol.filter(l => l.dir === "in")) - total(ol.filter(l => l.dir === "out")));
+    const net = Math.round(total(ol.filter(l => l.dir === "in" && !l.transfer)) - total(ol.filter(l => l.dir === "out" && !l.transfer)));
     list.append(fold("own-h", oOpen, ownerLabel(o), h("span", {class: "num" + (net < 0 ? " neg" : "")}, money(net)), flip(ownClosed, o)),
-      h("div", {class: "own-sub"}, h("span", null, "next 12 months"), h("span", null, net < 0 ? "more out than in" : "more in than out")));
+      h("div", {class: "own-sub"}, h("span", null, "next 12 months" + (ol.some(l => l.transfer) ? ", before transfers" : "")), h("span", null, net < 0 ? "more out than in" : "more in than out")));
     if (!oOpen) continue;
     for (const dir of ["in", "out"]){
       const ds = ol.filter(l => l.dir === dir && !l.transfer); if (!ds.length) continue;
@@ -214,15 +214,14 @@ function budget(){
         if (open) gl.forEach(l => list.append(lineBtn(l)));
       }
     }
-    // Transfers sit apart from money in and out (KK 27 Dec 2026). Each side keeps its half, so its net is the same in every view; the halves cancel between them.
+    // Transfers have no budget and count in no total (KK 27 Dec 2026: "just us moving money between accounts"): only what moved is shown.
     const xs = ol.filter(l => l.transfer).sort((x, y) => (x.dir === y.dir ? x.name.localeCompare(y.name) : x.dir === "in" ? -1 : 1));
     if (xs.length){
-      list.append(h("div", {class: "dir"}, h("span", null, "Transfers"), h("span", {class: "num"}, money(total(xs.filter(l => l.dir === "in")) - total(xs.filter(l => l.dir === "out"))))));
+      list.append(h("div", {class: "dir"}, h("span", null, "Transfers"), h("span", {class: "dirnote"}, "moved, last 12 months")));
       xs.forEach(l => list.append(lineBtn(l)));
     }
   }
-  if (both) list.append(h("p", {class: "key xfer"}, "Transfers between Joint and Mine are the same money on both sides, so they cancel out."));
-  if (lines.some(l => !l.reviewedAt)) list.append(h("p", {class: "key"}, h("span", {class: "todo", "aria-hidden": "true"}), " Not reviewed yet"));
+  if (lines.some(l => !l.reviewedAt && !l.transfer)) list.append(h("p", {class: "key"}, h("span", {class: "todo", "aria-hidden": "true"}), " Not reviewed yet"));
   list.append(h("div", {style: "padding:12px 8px"}, h("button", {class: "btn", onclick: addLine}, "+ Add a line"), " ",
     h("button", {class: "btn quiet", onclick: () => go("budget", Object.assign({}, route.q, {retired: route.q.retired ? "" : "1"}))}, route.q.retired ? "Hide retired lines" : "Show retired lines")));
   const det = h("div", {class: "detail", "data-line": sel ? String(sel.id) : ""});
@@ -244,20 +243,36 @@ function addLine(){
   list.append(h("div", {class: "addform", style: "display:grid;gap:6px;padding:8px"}, name, grp, dl, dir, own, ok));
   name.focus();
 }
+/* A transfer: what moved each month, no budget to set. The cash chart needs a guess of what will move, so the page says what it uses. */
+function transferDetail(l){
+  const c = h("div", {class: "card"}), tw = l.twin != null && linesById().get(l.twin), next = l.rows.find(r => r.m === C.addM(B.W.cur, 1));
+  c.append(h("button", {class: "btn quiet back", onclick: () => go("budget")}, "‹ Back"),
+    h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name),
+    h("div", {class: "muted", style: "font-size:13px"}, `Transfer ${l.dir === "in" ? "in" : "out"} · ${ownerLabel(l.owner)} · no budget`),
+    h("div", {class: "tiles", style: "grid-template-columns:1fr;margin:12px 0"}, tile("Last 12 months", money(C.register(D, l).total), l.dir === "in" ? "moved in" : "moved out")),
+    h("p", {class: "muted xfernote"}, "Money moving between accounts, so it isn't income or spending and no Budget total counts it.",
+      tw ? h("span", null, " The other half is ", h("b", null, lname(tw)), ` on ${ownerLabel(tw.owner)}.`) : null,
+      next && next.forecast ? ` The cash balance chart on Overview assumes about ${money(next.forecast)} a month keeps moving.` : null));
+  const tb = h("tbody");
+  for (const r of l.rows.filter(r => r.m <= B.W.cur).reverse()) tb.append(h("tr", null, h("td", null, C.mLabel(r.m)), h("td", {class: "num"}, r.n ? money(r.actual) : "—"), h("td", {class: "num"}, r.lastYear ? money(r.lastYear) : "—")));
+  c.append(h("table", null, h("thead", null, h("tr", null, h("th", null, "Month"), h("th", {class: "num"}, "Moved"), h("th", {class: "num"}, "Year before"))), tb));
+  if ((setting("allowance").showOn || []).includes(l.key)) c.append(allowanceBox());
+  c.append(h("details", null, h("summary", null, "Change this line"), lineEdit(l)), registerBox(l));
+  return c;
+}
 function lineDetail(l){
+  if (l.transfer) return transferDetail(l);
   const c = h("div", {class: "card"});
   const hist = (D.history || []).filter(x => x.l === l.id);
   c.append(h("button", {class: "btn quiet back", onclick: () => go("budget")}, "‹ Back"));
   c.append(h("div", {class: "detail-head"},
-    h("div", null, h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name), h("div", {class: "muted", style: "font-size:13px"}, `${l.transfer ? "Transfer " + (l.dir === "in" ? "in" : "out") : (l.dir === "in" ? "Money in" : "Money out") + " · " + l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`)),
+    h("div", null, h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name), h("div", {class: "muted", style: "font-size:13px"}, `${l.dir === "in" ? "Money in" : "Money out"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`)),
     h("div", {style: "text-align:right"}, h("div", {class: "reviewed" + (l.reviewedAt ? "" : " unrev")}, l.reviewedAt ? `Last Reviewed ${dfmt(l.reviewedAt)} by ${l.reviewedBy}` : "Not reviewed"),
       h("button", {class: "btn", style: "margin-top:4px", onclick: () => change("review", {line: l.id})}, "Mark reviewed"))));
   const span = `${C.mLabel(C.addM(B.W.cur, 1))} – ${C.mLabel(C.addM(B.W.cur, 12))}`;
   c.append(h("div", {class: "tiles", style: "grid-template-columns:repeat(2,1fr);margin:12px 0"},
     tile("Last 12 months", money(C.register(D, l).total), l.dir === "in" ? "came in" : "actually spent"),
     tile("Next 12 months", money(l.next12), "budget, " + span)));
-  const tw = l.twin != null && linesById().get(l.twin);
-  if (tw) c.append(h("p", {class: "muted twin", style: "margin:0 0 10px"}, "The other half of ", h("b", null, lname(tw)), `, on ${ownerLabel(tw.owner)}. They share one budget: change it here and both change.`));
   c.append(monthTable(l));
   // Rationale sits straight under the month table
   c.append(h("h3", {style: "margin-top:16px"}, "Why this forecast"));
