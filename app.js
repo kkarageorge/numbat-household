@@ -464,7 +464,7 @@ function transactions(){
   if (rows.length > txLimit) box.append(h("button", {class: "btn", onclick: () => { txLimit += 500; render(); }}, `Show more (${rows.length - txLimit} left)`));
   return box;
 }
-const HOW = {override: "moved by hand", split: "split by hand", pair: "move between accounts", loan: "loan account", rule: "rule", unsorted: "", pending: "pending"};
+const HOW = {override: "moved by hand", split: "split by hand", pair: "move between accounts", loan: "loan account", rule: "rule", fee: "fee, filed with its purchase", unsorted: "", pending: "pending"};
 /* The controls for one transaction: move it to another line, always do so for the payee, or split it. */
 function lineCell([id, date, amt, payee, acct, line, how, own, split], lmap, amap, visLines){
   if (how === "split"){   // one row per part; the whole split arrives only when all of it is this person's to see
