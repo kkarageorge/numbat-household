@@ -54,6 +54,11 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     await pg.screenshot({path: `${out}/actuals.png`});
     await pg.reload(); await pg.waitForSelector(".list .modes"); if (!/^last 12 months/.test(await sub())) bad("choice not remembered");
     await pg.click(".modes button:has-text('Forecast')"); if (await cur() !== await tile("Next 12 months")) bad("list does not go back to the forecast"); else console.log("actuals: switch works both ways and is remembered"); }
+  { const bad = m => { fails++; console.log("GOALS:", m); }; await pg.goto("http://localhost:8765/?who=kk#overview"); await pg.waitForSelector("main .tiles");
+    const n = {}; for (const b of ["All", "Joint", "Mine"]){ await pg.locator("#sides button", {hasText: b}).first().click(); await pg.waitForTimeout(100); n[b] = await pg.locator(".goals tbody tr").count(); }
+    const txt = n.Mine ? await pg.innerText(".goals") : ""; if (n.All || n.Joint || n.Mine !== 2 || !/times?, \$/.test(txt) || !/Starts/.test(txt)) bad(JSON.stringify(n) + txt); else console.log("goals: on Mine only");
+    await pg.screenshot({path: `${out}/goals.png`}); await pg.setViewportSize({width: 384, height: 800}); await pg.waitForTimeout(150); await pg.locator(".goals").screenshot({path: `${out}/goals-phone.png`});
+    if (await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) > 1) bad("sideways scroll on a phone"); await pg.setViewportSize({width: 1360, height: 900}); await pg.locator("#sides button", {hasText: "All"}).first().click(); }
   await pg.goto("http://localhost:8765/?who=kk#subscriptions"); await pg.waitForSelector("main table");
   { const txt = await pg.textContent("main"); if (!/STREAMFLIX/.test(txt) || !/Up from \$18\.99/.test(txt)) { fails++; console.log("subscriptions: STREAMFLIX or its price rise missing"); }
     await pg.click("main tr:has-text('STREAMFLIX') button:has-text('Hide')"); await pg.waitForSelector("details:has-text('hidden as not a subscription')");

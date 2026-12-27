@@ -97,4 +97,13 @@ t("a transfer between the two sides moves each side's cash, is never spending, a
   }
   assert.equal(C.build(E, "all").bal[1].inn, C.build(D, "all").bal[1].inn);
 });
+t("goals count own purchases by line or payee, with clear days since the last one", () => {
+  const G = {today: "2027-01-10", lines: [{id: 1, owner: "kk"}, {id: 2, owner: "joint"}, {id: 3, owner: "kk"}], txns: [
+    [1, "2027-01-04", -10, "TEAPOT SHOP", 9, 1, "rule", false], [2, "2027-01-05", -99, "TEAPOT SHOP", 9, 2, "rule", false], [3, "2027-01-04", -1, "Teapot fee", 9, 1, "fee", false],
+    [4, "2026-06-01", -20, "teapot shop", 9, 1, "rule", false], [5, "2026-05-01", 20, "TEAPOT SHOP", 9, 1, "rule", false], [6, "2025-12-31", -7, "TEAPOT SHOP", 9, 1, "rule", false], [7, "2026-07-01", -30, "KITE", 9, 3, "rule", false]]};
+  const [a, b, c] = C.goals(G, [{name: "No teapots", match: "teapot", from: "2027-01-01"}, {name: "No kites", line: 3, from: "2027-01-01"}, {name: "Later", line: 3, from: "2027-02-01"}, {name: "Bad"}], "kk");
+  assert.deepEqual([a.since, a.before, a.streak, a.last], [{n: 1, spent: 10}, {n: 1, spent: 20}, 6, "2027-01-04"]);
+  assert.deepEqual([b.since.n, b.before.n, b.streak], [0, 1, 10]); assert.equal(c.started, false);
+  assert.equal(C.goals(G, undefined, "kk").length, 0);
+});
 console.log(`\n${n} passed`);

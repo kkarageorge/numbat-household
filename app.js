@@ -100,12 +100,25 @@ function overview(){
     tile("Lowest point ahead", money(low.amount), `${C.mLabel(low.m)}${low.amount < 0 ? " · below zero" : ""}`, low.amount < 0),
     tile("This month so far", money(tm.spent), `of ${money(tm.forecast)} forecast (${pct}%)`),
     tile("Saved this year", money(B.saved.fy), `Cash inflows less cash outflows, after transfers, since 1 July · last year ${money(B.saved.ly)}`, B.saved.fy < 0)));
+  const goals = side === "mine" ? C.goals(D, setting("goals").list, D.me.side) : [];
+  if (goals.length) f.append(goalsCard(goals));
   f.append(h("div", {class: "card chart"}, h("h2", null, "Cash balance, month by month"), balanceChart(), h("div", {class: "legend"},
     h("span", null, h("i", {style: "background:var(--bal)"}), "Actual"), h("span", null, h("i", {style: "background:var(--bal);opacity:.55"}), "Forecast"),
     h("span", null, h("i", {style: "background:var(--warn)"}), "Lowest point"))));
   f.append(h("div", {class: "grid2"}, h("div", {class: "card"}, h("h2", null, "Spending by group, this year vs last year"), groupsTable()),
                                      h("div", {class: "card"}, h("h2", null, "Bills due in the next 30 days"), upcomingTable())));
   return f;
+}
+/* Goals to spend nothing on something: clear days in a row, times since it began, and the year before to compare. */
+function goalsCard(list){
+  const times = x => x.n ? `${x.n} time${x.n === 1 ? "" : "s"}, ${money(x.spent)}` : "None";
+  return h("div", {class: "card goals"}, h("h2", null, "Goals"), h("div", {class: "tbl-scroll"}, h("table", null,
+    h("thead", null, h("tr", null, h("th", null, "Goal"), h("th", null, "Clear days"), h("th", null, "Since it began"), h("th", {class: "hide-sm"}, "Year before"))),
+    h("tbody", null, list.map(g => h("tr", null,
+      h("td", null, h("strong", null, g.name), h("div", {class: "muted", style: "font-size:13px"}, g.last ? `Last one ${dfmt(g.last)}` : "None so far")),
+      h("td", null, g.started ? `${g.streak} day${g.streak === 1 ? "" : "s"}` : `Starts ${dfmt(g.from)}`),
+      h("td", null, g.started ? times(g.since) : h("span", {class: "muted"}, "Not started")),
+      h("td", {class: "hide-sm"}, times(g.before))))))));
 }
 function tile(lbl, val, sub, bad){ return h("div", {class: "tile"}, h("div", {class: "lbl"}, lbl), h("div", {class: "val" + (bad ? " neg" : "")}, val), sub ? h("div", {class: "sub"}, sub) : null); }
 
