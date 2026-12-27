@@ -93,6 +93,13 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     if (!/^J120Groceries/.test(await pg.textContent(".detail h2"))) bad("line heading has no ID: " + await pg.textContent(".detail h2"));
     { const secs = await pg.evaluate(() => [...document.querySelectorAll(".list .dir")].map(d => d.textContent)); if (secs.filter(t => /^Transfersmoved, last 12 months$/.test(t)).length !== 2) bad("transfers section " + JSON.stringify(secs));
       await pg.goto("http://localhost:8765/?who=kk#budget?line=21"); await pg.waitForSelector(".xfernote"); if (!/J140 A allowance on Joint/.test(await pg.textContent(".xfernote"))) bad("other half: " + await pg.textContent(".xfernote")); if (await pg.locator(".detail input.money").count()) bad("a transfer still has a budget to fill in"); }
+    // a share of pay is a transfer that counts: in Mine's inflows and net, with a budget, and only worked-out rows behind it
+    await pg.goto("http://localhost:8765/?who=kk#budget?line=24"); await pg.waitForSelector(".detail .register");
+    if (!(await pg.locator(".detail input.money").count())) bad("a share of pay has no budget to fill in");
+    if (await pg.locator(".detail .register button:has-text('Change')").count()) bad("a worked-out row can be changed");
+    { const mine = await pg.evaluate(() => { const a = [...document.querySelectorAll(".list > *")], i = a.findIndex(e => e.classList.contains("own-h") && /Mine/.test(e.textContent)); return a.slice(i).map(e => e.textContent); });
+      if (!mine.some(t => /Cash Inflows\$6,000/.test(t)) || !/\$4,200/.test(mine[0])) bad("Mine should count the share of pay " + JSON.stringify(mine.slice(0, 6))); }
+    await pg.goto("http://localhost:8765/?who=kk#transactions?q=passed on"); await pg.waitForSelector("main .filters"); if (await pg.locator("main table tbody tr").count()) bad("a worked-out row is listed as a bank transaction");
     await pg.goto("http://localhost:8765/?who=kk#transactions?q=j120"); await pg.waitForSelector("main table tbody tr");
     if (!/^[1-9]/.test(await pg.evaluate(() => [...document.querySelectorAll("main p")].map(p => p.textContent).find(t => /transactions? ·/.test(t)) || ""))) bad("searching a line ID finds nothing");
     if (!(await pg.locator("main table select option", {hasText: "J120 Groceries"}).count())) bad("pickers have no IDs");

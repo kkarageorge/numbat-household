@@ -11,9 +11,9 @@
     [7,"joint","out","Allowances","Paid to B",true,"j_allow_b"],[8,"joint","out","Allowances","A allowance",true,"j_allow_a"],
     [9,"joint","out","Loan","Mortgage interest",false,"j_mort_int"],[10,"joint","out","Other","Not sorted yet",true,"j_unsorted"],
     [11,"joint","out","Fun","Eating out with a very long line name that goes on",true,null],
-    [21,"kk","in","Transfers","From joint",true,"k_from_joint"],[22,"kk","out","Fun","Hobby shop",true,null],[23,"kk","out","Other","Not sorted yet",true,"k_unsorted"]
-  ].filter(l => WHO === "kk" || l[1] === "joint").map(([id, owner, dir, grp, name, inCash, key]) => ({id, code: (owner === "joint" ? "J" : "M") + (100 + id * 5), owner, dir, grp, name, transfer: [7, 8, 21].includes(id), twin: WHO !== "kk" ? null : id === 8 ? 21 : id === 21 ? 8 : null, essential: false, inCash, key, retired: false, rat: id === 4 ? "- Average of the last year\n  - higher at Christmas\n**Check in March**" : null, reviewedAt: id === 4 ? "2026-12-01T00:00:00Z" : null, reviewedBy: id === 4 ? "Test" : null}));
-  const amt = {1: 10000, 2: 9000, 3: 3200, 4: 1400, 7: 3000, 8: 3000, 9: 1900, 11: 400, 21: 3000, 22: 150};
+    [21,"kk","in","Transfers","From joint",true,"k_from_joint"],[24,"kk","in","Income","Salary A, my share",true,"k_share"],[22,"kk","out","Fun","Hobby shop",true,null],[23,"kk","out","Other","Not sorted yet",true,"k_unsorted"]
+  ].filter(l => WHO === "kk" || l[1] === "joint").map(([id, owner, dir, grp, name, inCash, key]) => ({id, code: (owner === "joint" ? "J" : "M") + (100 + id * 5), owner, dir, grp, name, transfer: [7, 8, 21, 24].includes(id), counts: id === 24, twin: WHO !== "kk" ? null : id === 8 ? 21 : id === 21 || id === 24 ? 8 : null, essential: false, inCash, key, retired: false, rat: id === 4 ? "- Average of the last year\n  - higher at Christmas\n**Check in March**" : null, reviewedAt: id === 4 ? "2026-12-01T00:00:00Z" : null, reviewedBy: id === 4 ? "Test" : null}));
+  const amt = {1: 10000, 2: 9000, 3: 3200, 4: 1400, 7: 3000, 8: 3000, 9: 1900, 11: 400, 21: 3000, 22: 150, 24: 500};
   const DETAILS = tx => { if (WHO !== "kk") return []; const c = tx.filter(t => t[5] === 4 && t[6] === "rule");   // made up
     return [[c[0][0], "Two blue teapots and a kettle (order TEST-1)", "gmail", true, "https://mail.example.com/1"], [c[1][0], "Garden hose", "outlook", false, null], [c[2][0], "Bad link", "gmail", true, "javascript:alert(1)"]]; };
   const budget = [], actuals = [], txns = [];
@@ -33,6 +33,7 @@
     if (WHO === "kk" && d % 6 === 0) txns.push([tid++, ds, -45, "HOBBY SHOP " + d, 201, 22, "rule", false]);
     if (d % 30 === 3) txns.push([tid++, ds, -3000, "ONLINE TRANSFER", 101, WHO === "kk" ? 21 : 8, "pair", true]);
   }
+  if (WHO === "kk") txns.push([-7001, ymd(new Date(today - 10 * 864e5)), 480, "Pay of $10,000, less $9,520 passed on", 201, 24, "share", false]);
   // made-up subscriptions: one monthly with a price rise, one that stopped two months ago
   for (let k = 0; k < 12; k++){
     txns.push([tid++, ymd(new Date(today - (5 + k * 30.4) * 864e5)), k === 0 ? -22.99 : -18.99, "STREAMFLIX.COM MELBOURNE", 102, 11, "rule", false]);
