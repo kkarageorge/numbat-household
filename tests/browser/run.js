@@ -84,6 +84,10 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     await pg.goto("http://localhost:8765/?who=kk#spending?line=4"); await pg.waitForSelector(".list button.ln[aria-current=true]");
     await pg.locator(".fold.grp-h[aria-expanded=true]").first().click(); await pg.waitForTimeout(100); if (await pg.locator(".list button.ln[aria-current=true]").count()) bad("the picked line's category can't be closed");
     if ((await pg.textContent("nav.tabs a[aria-current=page]")) !== "Budget") bad("an old Spending link should open Budget");
+    if (!/^J120Groceries/.test(await pg.textContent(".detail h2"))) bad("line heading has no ID: " + await pg.textContent(".detail h2"));
+    await pg.goto("http://localhost:8765/?who=kk#transactions?q=j120"); await pg.waitForSelector("main table tbody tr");
+    if (!/^[1-9]/.test(await pg.evaluate(() => [...document.querySelectorAll("main p")].map(p => p.textContent).find(t => /transactions? ·/.test(t)) || ""))) bad("searching a line ID finds nothing");
+    if (!(await pg.locator("main table select option", {hasText: "J120 Groceries"}).count())) bad("pickers have no IDs");
     console.log("spending list: closed at first, A to Z, totals agree, opens and closes"); }
   await pg.goto("http://localhost:8765/?who=kk#transactions?q=woolworths"); await pg.waitForSelector("main table");
   { const bad = m => { fails++; console.log("SPLIT:", m); };

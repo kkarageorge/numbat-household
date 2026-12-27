@@ -12,7 +12,7 @@
     [9,"joint","out","Loan","Mortgage interest",false,"j_mort_int"],[10,"joint","out","Other","Not sorted yet",true,"j_unsorted"],
     [11,"joint","out","Fun","Eating out with a very long line name that goes on",true,null],
     [21,"kk","in","Transfers","From joint",true,"k_from_joint"],[22,"kk","out","Fun","Hobby shop",true,null],[23,"kk","out","Other","Not sorted yet",true,"k_unsorted"]
-  ].filter(l => WHO === "kk" || l[1] === "joint").map(([id, owner, dir, grp, name, inCash, key]) => ({id, owner, dir, grp, name, essential: false, inCash, key, retired: false, rat: id === 4 ? "- Average of the last year\n  - higher at Christmas\n**Check in March**" : null, reviewedAt: id === 4 ? "2026-12-01T00:00:00Z" : null, reviewedBy: id === 4 ? "Test" : null}));
+  ].filter(l => WHO === "kk" || l[1] === "joint").map(([id, owner, dir, grp, name, inCash, key]) => ({id, code: (owner === "joint" ? "J" : "M") + (100 + id * 5), owner, dir, grp, name, essential: false, inCash, key, retired: false, rat: id === 4 ? "- Average of the last year\n  - higher at Christmas\n**Check in March**" : null, reviewedAt: id === 4 ? "2026-12-01T00:00:00Z" : null, reviewedBy: id === 4 ? "Test" : null}));
   const amt = {1: 10000, 2: 9000, 3: 3200, 4: 1400, 7: 3000, 8: 3000, 9: 1900, 11: 400, 21: 3000, 22: 150};
   const budget = [], actuals = [], txns = [];
   for (let m = mAdd(cur, -24); m <= mAdd(cur, 18); m = mAdd(m, 1)){

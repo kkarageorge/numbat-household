@@ -179,6 +179,8 @@ function upcomingTable(){
 let lastSel = null; const ownClosed = new Set(), listOpen = new Set();   // Spending list: Joint / Mine start open, categories start closed
 let pastOpen = false;   // the Earlier months row in the month table
 const KIND = {decided: "Decided", known: "Bill", run_rate: "Run rate", off: "Off"};
+/* Every line has an ID: J for joint, M for mine, and three digits (KK 27 Dec 2026). The database hands them out and they never change. */
+const lname = l => (l.code ? l.code + " " : "") + l.name;
 function budget(){
   const lines = B.lines.filter(l => !l.retired || route.q.retired);
   let sel = lines.find(l => String(l.id) === route.q.line);
@@ -192,7 +194,7 @@ function budget(){
     h("span", null, h("span", {class: "tw", "aria-hidden": "true"}, open ? "▾" : "▸"), label), amount);
   const flip = (set, key) => () => { set.has(key) ? set.delete(key) : set.add(key); };
   const lineBtn = l => h("button", {type: "button", class: "ln", "aria-current": String(sel === l), onclick: () => go("budget", {line: l.id})},
-    h("span", null, h("span", {class: "nm"}, l.name), l.reviewedAt ? null : h("span", {class: "todo", role: "img", title: "Not reviewed yet", "aria-label": "Not reviewed yet"}), l.inCash ? null : h("span", {class: "own"}, "info only")),
+    h("span", null, l.code ? h("span", {class: "code"}, l.code) : null, h("span", {class: "nm"}, l.name), l.reviewedAt ? null : h("span", {class: "todo", role: "img", title: "Not reviewed yet", "aria-label": "Not reviewed yet"}), l.inCash ? null : h("span", {class: "own"}, "info only")),
     h("span", {class: "num"}, money(l.next12)));
   const owners = [...new Set(lines.map(l => l.owner))].sort((x, y) => (x === "joint" ? 0 : 1) - (y === "joint" ? 0 : 1));
   for (const o of owners){
@@ -240,7 +242,7 @@ function lineDetail(l){
   const hist = (D.history || []).filter(x => x.l === l.id);
   c.append(h("button", {class: "btn quiet back", onclick: () => go("budget")}, "‹ Back"));
   c.append(h("div", {class: "detail-head"},
-    h("div", null, h("h2", {style: "margin:0"}, l.name), h("div", {class: "muted", style: "font-size:13px"}, `${l.dir === "in" ? "Money in" : "Money out"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`)),
+    h("div", null, h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name), h("div", {class: "muted", style: "font-size:13px"}, `${l.dir === "in" ? "Money in" : "Money out"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`)),
     h("div", {style: "text-align:right"}, h("div", {class: "reviewed" + (l.reviewedAt ? "" : " unrev")}, l.reviewedAt ? `Last Reviewed ${dfmt(l.reviewedAt)} by ${l.reviewedBy}` : "Not reviewed"),
       h("button", {class: "btn", style: "margin-top:4px", onclick: () => change("review", {line: l.id})}, "Mark reviewed"))));
   const span = `${C.mLabel(C.addM(B.W.cur, 1))} – ${C.mLabel(C.addM(B.W.cur, 12))}`;
@@ -402,12 +404,12 @@ function transactions(){
   const q = route.q;
   const box = h("div");
   box.append(asOf());
-  const search = h("input", {type: "search", placeholder: "Search payee or amount", value: q.q || "", "aria-label": "Search"});
+  const search = h("input", {type: "search", placeholder: "Search payee, amount or line ID", value: q.q || "", "aria-label": "Search"});
   let tmr; search.addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(() => { history.replaceState(null, "", "#transactions?" + new URLSearchParams(Object.assign({}, q, {q: search.value})).toString()); route.q.q = search.value; txLimit = 200; render(); const s2 = document.querySelector(".filters input[type=search]"); if (s2){ s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } }, 300); });
   const visLines = D.lines.filter(l => owners.includes(l.owner)).sort((a, b) => a.name.localeCompare(b.name));
   const lineSel = h("select", {"aria-label": "Line", onchange: e => go("transactions", Object.assign({}, q, {line: e.target.value}))},
     h("option", {value: ""}, "All lines"), h("option", {value: "unsorted", selected: q.line === "unsorted"}, "Not sorted yet"), h("option", {value: "own", selected: q.line === "own"}, "Moves between our own accounts"),
-    ...visLines.map(l => h("option", {value: l.id, selected: String(l.id) === q.line}, l.name + (side === "all" ? ` (${ownerLabel(l.owner)})` : ""))));
+    ...visLines.map(l => h("option", {value: l.id, selected: String(l.id) === q.line}, lname(l) + (side === "all" ? ` (${ownerLabel(l.owner)})` : ""))));
   const accts = B.accts.filter(a => a.role !== "hidden");
   const acctSel = h("select", {"aria-label": "Account", onchange: e => go("transactions", Object.assign({}, q, {acct: e.target.value}))},
     h("option", {value: ""}, "All accounts"), ...accts.map(a => h("option", {value: a.id, selected: String(a.id) === q.acct}, a.label)));
@@ -424,7 +426,7 @@ function transactions(){
     if (q.line === "own" && !own) return false;
     if (q.line && !["unsorted", "own"].includes(q.line) && String(line) !== q.line) return false;
     if (q.acct && String(acct) !== q.acct) return false;
-    if (term && !(String(payee || "").toLowerCase().includes(term) || String(Math.abs(amt)).includes(term.replace(/[$,]/g, "")))) return false;
+    if (term && !((l && (l.code || "").toLowerCase() === term) || String(payee || "").toLowerCase().includes(term) || String(Math.abs(amt)).includes(term.replace(/[$,]/g, "")))) return false;
     return true;
   });
   // Pending: shown apart, not counted until the bank posts them
@@ -442,15 +444,15 @@ const HOW = {override: "moved by hand", split: "split by hand", pair: "move betw
 function lineCell([id, date, amt, payee, acct, line, how, own, split], lmap, amap, visLines){
   if (how === "split"){   // one row per part; the whole split arrives only when all of it is this person's to see
     const l = lmap.get(line);
-    return h("div", null, h("div", null, l ? l.name : "", side === "all" && l ? ` (${ownerLabel(l.owner)})` : ""),
+    return h("div", null, h("div", null, l ? lname(l) : "", side === "all" && l ? ` (${ownerLabel(l.owner)})` : ""),
       h("div", {class: "how"}, split ? `Part of a ${money2(Math.abs(split.total))} ${split.total < 0 ? "purchase" : "payment in"}` : "Part of a split purchase"),
       split ? h("button", {class: "btn quiet", onclick: () => openSplit(id, split.total, split.parts.map(([ln, v]) => ({line: ln, amount: Math.abs(v)})), true)}, "Edit split") : null);
   }
   const sel = h("select", {"aria-label": "Line"}, h("option", {value: "", selected: how !== "override"}, how === "override" ? "Back to the rules" : "(as the rules sort it)"),
     h("option", {value: "own", selected: own && how === "override"}, "Move between our accounts"),
-    ...visLines.filter(l => !l.retired && (amt < 0 ? l.dir === "out" : l.dir === "in") || l.id === line).map(l => h("option", {value: l.id, selected: l.id === line}, l.name + (side === "all" ? ` (${ownerLabel(l.owner)})` : ""))),
+    ...visLines.filter(l => !l.retired && (amt < 0 ? l.dir === "out" : l.dir === "in") || l.id === line).map(l => h("option", {value: l.id, selected: l.id === line}, lname(l) + (side === "all" ? ` (${ownerLabel(l.owner)})` : ""))),
     // 26 Dec 2026: a refund goes back on the spending line it came from (and a repayment of money in on its line)
-    h("optgroup", {label: amt > 0 ? "Refund of spending" : "Money in given back"}, ...visLines.filter(l => !l.retired && (amt < 0 ? l.dir === "in" : l.dir === "out") && l.id !== line).map(l => h("option", {value: l.id}, l.name + (side === "all" ? ` (${ownerLabel(l.owner)})` : "")))));
+    h("optgroup", {label: amt > 0 ? "Refund of spending" : "Money in given back"}, ...visLines.filter(l => !l.retired && (amt < 0 ? l.dir === "in" : l.dir === "out") && l.id !== line).map(l => h("option", {value: l.id}, lname(l) + (side === "all" ? ` (${ownerLabel(l.owner)})` : "")))));
   const always = h("label", {class: "how", style: "display:block"}, h("input", {type: "checkbox"}), " always do this for this payee");
   sel.addEventListener("change", () => change("setLine", {txn: id, line: /^\d+$/.test(sel.value) ? +sel.value : null, own: sel.value === "own", always: always.querySelector("input").checked}));
   const splitBtn = own || (amap.get(acct) || {}).role === "loan" ? null : h("button", {class: "btn quiet", title: "Put parts of this on different lines",
@@ -492,7 +494,7 @@ function splitEditor(){
     status.textContent = why || "Adds up to the bank amount"; status.className = why ? "neg" : "muted"; save.disabled = !!why;
   };
   const opts = (dir, cur) => D.lines.filter(l => l.dir === dir && (!l.retired || l.id === cur) && !/_unsorted$/.test(l.key || "")).sort((a, b) => a.owner.localeCompare(b.owner) || a.name.localeCompare(b.name))
-    .map(l => h("option", {value: l.id, selected: l.id === cur}, l.name + (hasMine() ? ` (${ownerLabel(l.owner)})` : "")));
+    .map(l => h("option", {value: l.id, selected: l.id === cur}, lname(l) + (hasMine() ? ` (${ownerLabel(l.owner)})` : "")));
   box.append(h("strong", null, `Split ${money2(Math.abs(E.total))}`));
   E.parts.forEach((p, i) => {
     const sel = h("select", {"aria-label": `Line for part ${i + 1}`, onchange: e => { p.line = +e.target.value || null; check(); }}, h("option", {value: ""}, "Pick a line"), ...opts(main, p.line),
@@ -548,7 +550,7 @@ function subscriptions(){
       h("td", {class: "payee sub"}, h("a", {href: "#transactions?" + new URLSearchParams({q: r.key.split(" ")[0].toLowerCase()})}, r.key), h("div", {class: "how"}, `${r.rhythm} · ${r.count} payments`)),
       h("td", {class: "hide-sm"}, r.rhythm), h("td", {class: "num"}, money2(r.last)), h("td", {class: "num"}, r.yearly ? money(r.yearly) : "—"),
       h("td", {class: "hide-sm"}, dfmt(r.lastDate)), h("td", {class: "hide-sm"}, r.flags.includes("stopped") ? "—" : dfmt(r.next)),
-      h("td", {class: "hide-sm"}, l ? l.name : h("span", {class: "muted"}, "Not sorted yet")),
+      h("td", {class: "hide-sm"}, l ? lname(l) : h("span", {class: "muted"}, "Not sorted yet")),
       h("td", null, ...chips), h("td", null, h("button", {class: "btn quiet", title: "Not a subscription: hide it from this list", onclick: () => toggle(r, true)}, "Hide"))));
   }
   t.append(tb);
