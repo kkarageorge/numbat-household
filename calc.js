@@ -99,9 +99,8 @@ function build(D, side, opts = {}){
   const lines = (D.lines || []).filter(l => owners.includes(l.owner));
   const L = lines.map(l => ({...l, rows: lineMonths(l, X, W)}));
   for (const l of L){
-    const inFy = r => fyOf(r.m) === fyOf(W.cur);
-    l.fyForecast = l.rows.filter(inFy).reduce((s, r) => s + r.outlook, 0);
-    l.next12 = l.rows.filter(r => r.m >= W.cur && mDiff(W.cur, r.m) < 12).reduce((s, r) => s + r.forecast, 0);
+    // the 12 months after this one, so December shows the whole calendar year ahead (KK 27 Dec 2026; it used to count this month as the first)
+    l.next12 = l.rows.filter(r => r.m > W.cur && mDiff(W.cur, r.m) <= 12).reduce((s, r) => s + r.forecast, 0);
     l.used = l.rows.some(r => r.actual || r.forecast) || !l.retired;
   }
   // Balance line: today's balance on everyday accounts (cash and cards), then forecast in less forecast out.

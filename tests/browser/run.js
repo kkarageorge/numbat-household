@@ -40,6 +40,12 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   await pg.click("h2"); await pg.waitForTimeout(300);
   const rat = await pg.evaluate(() => window.__calls.filter(c => c[0] === "hh_save" && "rat" in c[1].p).map(c => c[1].p.rat));
   console.log("rationale saved as:", JSON.stringify(rat));
+  { const bad = m => { fails++; console.log("MONTHS:", m); }, trs = () => pg.locator(".detail table").first().locator("tbody tr").allTextContents();
+    const r0 = await trs(); if (r0.length !== 15 || !/^▸ Earlier months/.test(r0[0]) || !/^Next 12 months/.test(r0[14])) bad(JSON.stringify(r0));
+    if (r0.some(x => /FY\d/.test(x))) bad("financial years still showing");
+    const tile = await pg.locator(".detail .tile:has-text('Next 12 months') .val").textContent(), tot = await pg.locator(".detail tr.tot td").nth(1).textContent(), side = await pg.locator(".list button.ln[aria-current=true] .num").textContent();
+    if (tile !== tot || tile !== side) bad(`tile ${tile}, total ${tot} and list ${side} differ`);
+    await pg.click(".foldrow"); if ((await trs()).length !== 21) bad("earlier months did not open"); await pg.click(".foldrow"); console.log("months: 12 ahead open, earlier folded, totals agree"); }
   await pg.goto("http://localhost:8765/?who=kk#subscriptions"); await pg.waitForSelector("main table");
   { const txt = await pg.textContent("main"); if (!/STREAMFLIX/.test(txt) || !/Up from \$18\.99/.test(txt)) { fails++; console.log("subscriptions: STREAMFLIX or its price rise missing"); }
     await pg.click("main tr:has-text('STREAMFLIX') button:has-text('Hide')"); await pg.waitForSelector("details:has-text('hidden as not a subscription')");

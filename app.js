@@ -176,7 +176,7 @@ function upcomingTable(){
 
 /* ---------- Budget (was Spending) ---------- */
 let lastSel = null; const ownClosed = new Set(), listOpen = new Set();   // Spending list: Joint / Mine start open, categories start closed
-const openFY = new Map();   // line id -> Set of open financial years
+let pastOpen = false;   // the Earlier months row in the month table
 const KIND = {decided: "Decided", known: "Bill", run_rate: "Run rate", off: "Off"};
 function budget(){
   const lines = B.lines.filter(l => !l.retired || route.q.retired);
@@ -242,10 +242,10 @@ function lineDetail(l){
     h("div", null, h("h2", {style: "margin:0"}, l.name), h("div", {class: "muted", style: "font-size:13px"}, `${l.dir === "in" ? "Money in" : "Money out"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`)),
     h("div", {style: "text-align:right"}, h("div", {class: "reviewed" + (l.reviewedAt ? "" : " unrev")}, l.reviewedAt ? `Last Reviewed ${dfmt(l.reviewedAt)} by ${l.reviewedBy}` : "Not reviewed"),
       h("button", {class: "btn", style: "margin-top:4px", onclick: () => change("review", {line: l.id})}, "Mark reviewed"))));
-  c.append(h("div", {class: "tiles", style: "grid-template-columns:repeat(3,1fr);margin:12px 0"},
-    tile("This year (forecast)", money(l.fyForecast)),
-    tile("Next 12 months", money(l.next12)),
-    tile("Last year", money(l.rows.filter(r => C.fyOf(r.m) === C.fyOf(B.W.cur)).reduce((s, r) => s + r.lastYear, 0)))));
+  const span = `${C.mLabel(C.addM(B.W.cur, 1))} – ${C.mLabel(C.addM(B.W.cur, 12))}`;
+  c.append(h("div", {class: "tiles", style: "grid-template-columns:repeat(2,1fr);margin:12px 0"},
+    tile("Last 12 months", money(C.register(D, l).total), l.dir === "in" ? "came in" : "actually spent"),
+    tile("Next 12 months", money(l.next12), "budget, " + span)));
   c.append(monthTable(l));
   // Rationale sits straight under the month table
   c.append(h("h3", {style: "margin-top:16px"}, "Why this forecast"));
@@ -279,34 +279,32 @@ function registerBox(l){
   if (n > regLimit) box.append(h("button", {class: "btn", style: "margin-top:8px", onclick: () => { regLimit += 200; render(); }}, `Show more (${n - regLimit} left)`));
   return box;
 }
+/* Earlier months fold away; this month and the next 12 are one open list with a total (KK 27 Dec 2026: financial years meant little here). */
 function monthTable(l){
-  const fys = [...new Set(l.rows.map(r => C.fyOf(r.m)))];
-  const curFY = C.fyOf(B.W.cur);
-  if (!openFY.has(l.id)) openFY.set(l.id, new Set([curFY]));
-  const open = openFY.get(l.id);
-  const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "Month"), h("th", {class: "num"}, "Forecast"), h("th", {class: "num"}, "Actual"), h("th", {class: "num"}, "Last year"), h("th", {class: "hide-sm"}, "Type"))));
+  const cur = B.W.cur, early = l.rows.filter(r => r.m < cur), sum = (rs, k) => rs.reduce((s, r) => s + r[k], 0), dash = v => v ? money(v) : "—";
   const tb = h("tbody");
-  for (const fy of fys){
-    const rows = l.rows.filter(r => C.fyOf(r.m) === fy), isOpen = open.has(fy);
-    const tot = k => rows.reduce((s, r) => s + r[k], 0);
-    tb.append(h("tr", {class: "fy", onclick: () => { isOpen ? open.delete(fy) : open.add(fy); render(); }},
-      h("td", null, `${isOpen ? "▾" : "▸"} FY${String(fy).slice(2)} (${C.mLabel(rows[0].m)}${rows.length > 1 ? " – " + C.mLabel(rows[rows.length - 1].m) : ""})`),
-      h("td", {class: "num"}, money(tot("outlook"))), h("td", {class: "num"}, money(tot("actual"))), h("td", {class: "num"}, money(tot("lastYear"))), h("td", {class: "hide-sm"}, "")));
-    if (!isOpen) continue;
-    for (const r of rows){
-      const past = r.m < B.W.cur;
-      const inp = past ? h("span", {class: "muted"}, money(r.budget)) : moneyInput(r.budget, v => {
-        const kind = v === 0 ? "off" : (r.kind === "known" ? "known" : "decided");
-        change("save", {line: l.id, months: [{m: r.m + "-01", amount: v, kind}]});
-      });
-      const kindSel = past ? h("span", {class: "kind"}, KIND[r.kind] || "—") : h("select", {"aria-label": "Type", onchange: e => change("save", {line: l.id, months: [{m: r.m + "-01", amount: e.target.value === "off" ? 0 : r.budget, kind: e.target.value}]})},
-        ...Object.entries(KIND).map(([k, v]) => h("option", {value: k, selected: r.kind === k}, v)));
-      tb.append(h("tr", {class: r.m === B.W.cur ? "cur" : ""},
-        h("td", null, C.mLabel(r.m), r.late ? h("span", {class: "kind late", style: "margin-left:6px"}, "Late") : null, r.m === B.W.cur ? h("div", {class: "how"}, `${money(r.actual)} paid, ${money(r.left)} still to come`) : null),
-        h("td", {class: "num"}, inp), h("td", {class: "num"}, r.actual || r.n ? money(r.actual) : "—"), h("td", {class: "num"}, r.lastYear ? money(r.lastYear) : "—"), h("td", {class: "hide-sm"}, kindSel)));
-    }
+  const addRow = r => {
+    const past = r.m < B.W.cur;
+    const inp = past ? h("span", {class: "muted"}, money(r.budget)) : moneyInput(r.budget, v => {
+      const kind = v === 0 ? "off" : (r.kind === "known" ? "known" : "decided");
+      change("save", {line: l.id, months: [{m: r.m + "-01", amount: v, kind}]});
+    });
+    const kindSel = past ? h("span", {class: "kind"}, KIND[r.kind] || "—") : h("select", {"aria-label": "Type", onchange: e => change("save", {line: l.id, months: [{m: r.m + "-01", amount: e.target.value === "off" ? 0 : r.budget, kind: e.target.value}]})},
+      ...Object.entries(KIND).map(([k, v]) => h("option", {value: k, selected: r.kind === k}, v)));
+    tb.append(h("tr", {class: r.m === B.W.cur ? "cur" : ""},
+      h("td", null, C.mLabel(r.m), r.late ? h("span", {class: "kind late", style: "margin-left:6px"}, "Late") : null, r.m === B.W.cur ? h("div", {class: "how"}, `${money(r.actual)} paid, ${money(r.left)} still to come`) : null),
+      h("td", {class: "num"}, inp), h("td", {class: "num"}, r.actual || r.n ? money(r.actual) : "—"), h("td", {class: "num"}, r.lastYear ? money(r.lastYear) : "—"), h("td", {class: "hide-sm"}, kindSel)));
+  };
+  if (early.length){
+    const flip = () => { pastOpen = !pastOpen; render(); };
+    tb.append(h("tr", {class: "fy"}, h("td", null, h("button", {type: "button", class: "foldrow", "aria-expanded": String(pastOpen), onclick: flip}, `${pastOpen ? "▾" : "▸"} Earlier months (${C.mLabel(early[0].m)} – ${C.mLabel(early[early.length - 1].m)})`)),
+      h("td", {class: "num"}, money(sum(early, "budget"))), h("td", {class: "num"}, money(sum(early, "actual"))), h("td", {class: "num"}, dash(sum(early, "lastYear"))), h("td", {class: "hide-sm"}, "")));
+    if (pastOpen) early.forEach(addRow);
   }
-  t.append(tb); return h("div", {class: "tbl-scroll"}, t);
+  const ahead = l.rows.filter(r => r.m > cur);
+  l.rows.filter(r => r.m === cur).forEach(addRow); ahead.forEach(addRow);
+  tb.append(h("tr", {class: "tot"}, h("td", null, "Next 12 months"), h("td", {class: "num"}, money(l.next12)), h("td", {class: "num"}, "—"), h("td", {class: "num"}, dash(sum(ahead, "lastYear"))), h("td", {class: "hide-sm"}, "")));
+  return h("div", {class: "tbl-scroll"}, h("table", null, h("thead", null, h("tr", null, h("th", null, "Month"), h("th", {class: "num"}, "Budget"), h("th", {class: "num"}, "Actual"), h("th", {class: "num"}, "Year before"), h("th", {class: "hide-sm"}, "Type"))), tb));
 }
 function moneyInput(v, onSave){
   const i = h("input", {class: "money", inputmode: "decimal", value: nf0.format(Math.round(v || 0)), "aria-label": "Amount"});
@@ -372,7 +370,7 @@ function bulkSet(l){
 }
 function historyTable(hist){
   if (!hist.length) return h("p", {class: "muted"}, "Nothing yet.");
-  const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "When"), h("th", null, "Who"), h("th", null, "What"), h("th", {class: "num"}, "Next 12 months"))));
+  const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "When"), h("th", null, "Who"), h("th", null, "What"), h("th", {class: "num"}, "12-month total"))));
   const tb = h("tbody"); for (const x of hist.slice(0, 50)) tb.append(h("tr", null, h("td", null, dfmt(x.at) + " " + time(x.at)), h("td", null, x.by), h("td", null, x.action), h("td", {class: "num"}, x.total == null ? "" : money(x.total))));
   t.append(tb); return h("div", {class: "tbl-scroll"}, t);
 }
