@@ -34,8 +34,9 @@ const setting = k => (D && D.settings && D.settings[k]) || {};
 
 function parseRoute(){
   const [v, qs] = location.hash.replace(/^#/, "").split("?");
-  route = {view: ["overview","spending","transactions","subscriptions","plans"].includes(v) ? v : "overview", q: Object.fromEntries(new URLSearchParams(qs || ""))};
+  route = {view: ["overview","budget","transactions","subscriptions","plans"].includes(v) ? v : "overview", q: Object.fromEntries(new URLSearchParams(qs || ""))};
   if (v === "mortgage" || v === "longterm"){ route.view = "plans"; route.sec = v === "mortgage" ? "loan" : "longterm"; }   // old links (KK 26-Dec-2026: three pages merged)
+  if (v === "spending") route.view = "budget";   // old links (KK 27-Dec-2026: the tab was called Spending)
 }
 function go(view, q){ const qs = new URLSearchParams(q || {}).toString(); location.hash = view + (qs ? "?" + qs : ""); }
 
@@ -70,7 +71,7 @@ function render(){
   $("#who").textContent = `Signed in as ${D.me.name} (${H.email() || ""})`;
   stamp(); notices();
   const m = $("#main"), keep = scrollKeep();
-  const fn = {overview, spending, transactions, subscriptions, plans}[route.view];
+  const fn = {overview, budget, transactions, subscriptions, plans}[route.view];
   m.replaceChildren(fn());
   keep();
   if (route.sec){ const t = document.getElementById(route.sec); route.sec = null; if (t) t.scrollIntoView(); }
@@ -173,11 +174,11 @@ function upcomingTable(){
   t.append(tb); return t;
 }
 
-/* ---------- Spending ---------- */
+/* ---------- Budget (was Spending) ---------- */
 let lastSel = null; const ownClosed = new Set(), listOpen = new Set();   // Spending list: Joint / Mine start open, categories start closed
 const openFY = new Map();   // line id -> Set of open financial years
 const KIND = {decided: "Decided", known: "Bill", run_rate: "Run rate", off: "Off"};
-function spending(){
+function budget(){
   const lines = B.lines.filter(l => !l.retired || route.q.retired);
   let sel = lines.find(l => String(l.id) === route.q.line);
   if (sel && lastSel !== sel.id){ listOpen.add(`${sel.owner}:${sel.dir}:${sel.grp}`); ownClosed.delete(sel.owner); }   // the picked line's category opens with it, and can be closed again
@@ -189,7 +190,7 @@ function spending(){
   const fold = (cls, open, label, amount, flip) => h("button", {type: "button", class: "fold " + cls, "aria-expanded": String(open), onclick: () => { flip(); render(); }},
     h("span", null, h("span", {class: "tw", "aria-hidden": "true"}, open ? "▾" : "▸"), label), amount);
   const flip = (set, key) => () => { set.has(key) ? set.delete(key) : set.add(key); };
-  const lineBtn = l => h("button", {type: "button", class: "ln", "aria-current": String(sel === l), onclick: () => go("spending", {line: l.id})},
+  const lineBtn = l => h("button", {type: "button", class: "ln", "aria-current": String(sel === l), onclick: () => go("budget", {line: l.id})},
     h("span", null, h("span", {class: "nm"}, l.name), l.reviewedAt ? null : h("span", {class: "todo", role: "img", title: "Not reviewed yet", "aria-label": "Not reviewed yet"}), l.inCash ? null : h("span", {class: "own"}, "info only")),
     h("span", {class: "num"}, money(l.next12)));
   const owners = [...new Set(lines.map(l => l.owner))].sort((x, y) => (x === "joint" ? 0 : 1) - (y === "joint" ? 0 : 1));
@@ -213,7 +214,7 @@ function spending(){
   }
   if (lines.some(l => !l.reviewedAt)) list.append(h("p", {class: "key"}, h("span", {class: "todo", "aria-hidden": "true"}), " Not reviewed yet"));
   list.append(h("div", {style: "padding:12px 8px"}, h("button", {class: "btn", onclick: addLine}, "+ Add a line"), " ",
-    h("button", {class: "btn quiet", onclick: () => go("spending", Object.assign({}, route.q, {retired: route.q.retired ? "" : "1"}))}, route.q.retired ? "Hide retired lines" : "Show retired lines")));
+    h("button", {class: "btn quiet", onclick: () => go("budget", Object.assign({}, route.q, {retired: route.q.retired ? "" : "1"}))}, route.q.retired ? "Hide retired lines" : "Show retired lines")));
   const det = h("div", {class: "detail", "data-line": sel ? String(sel.id) : ""});
   if (!sel) det.append(h("div", {class: "card"}, h("p", null, "Pick a line on the left.")));
   else det.append(lineDetail(sel));
@@ -236,7 +237,7 @@ function addLine(){
 function lineDetail(l){
   const c = h("div", {class: "card"});
   const hist = (D.history || []).filter(x => x.l === l.id);
-  c.append(h("button", {class: "btn quiet back", onclick: () => go("spending")}, "‹ Back"));
+  c.append(h("button", {class: "btn quiet back", onclick: () => go("budget")}, "‹ Back"));
   c.append(h("div", {class: "detail-head"},
     h("div", null, h("h2", {style: "margin:0"}, l.name), h("div", {class: "muted", style: "font-size:13px"}, `${l.dir === "in" ? "Money in" : "Money out"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`)),
     h("div", {style: "text-align:right"}, h("div", {class: "reviewed" + (l.reviewedAt ? "" : " unrev")}, l.reviewedAt ? `Last Reviewed ${dfmt(l.reviewedAt)} by ${l.reviewedBy}` : "Not reviewed"),
@@ -821,7 +822,7 @@ function start(){
   document.querySelectorAll("#sides button").forEach(b => b.addEventListener("click", () => { side = b.dataset.side; localStorage.setItem("numbat-household-side", side); rebuild(); render(); }));
   $("#signout").addEventListener("click", () => H.signOut());
   parseRoute();
-  window.addEventListener("hashchange", () => { parseRoute(); render(); if (route.view !== "spending") scrollTo(0, 0); });
+  window.addEventListener("hashchange", () => { parseRoute(); render(); if (route.view !== "budget") scrollTo(0, 0); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && D && !H.test) refresh(true); });
   window.addEventListener("online", () => refresh(true));
   refresh(true);

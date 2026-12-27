@@ -9,7 +9,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   r.writeHead(200, {"content-type": types[path.extname(f)] || "text/plain"}); fs.createReadStream(f).pipe(r); }).listen(8765);
 (async () => {
   const b = await chromium.launch(); const errors = []; let fails = 0; const jobs = [];   // each job has its own browser context, so they run side by side
-  const views = ["overview", "spending", "spending?line=4", "spending?line=7", "transactions", "subscriptions", "plans", "mortgage", "longterm"];
+  const views = ["overview", "budget", "budget?line=4", "spending?line=7", "transactions", "subscriptions", "plans", "mortgage", "longterm"];
   for (const [w, hgt] of [[384, 800], [720, 900], [1360, 900]]) for (const scheme of ["light", "dark"]) for (const who of ["kk", "b"]) {
     if (who === "b" && (scheme === "dark" || w === 720)) continue;
     jobs.push(async () => {
@@ -75,6 +75,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     await pg.locator(".fold.own-h").first().click(); await pg.waitForTimeout(100); if (await ln() >= n0) bad("Joint did not fold");
     await pg.goto("http://localhost:8765/?who=kk#spending?line=4"); await pg.waitForSelector(".list button.ln[aria-current=true]");
     await pg.locator(".fold.grp-h[aria-expanded=true]").first().click(); await pg.waitForTimeout(100); if (await pg.locator(".list button.ln[aria-current=true]").count()) bad("the picked line's category can't be closed");
+    if ((await pg.textContent("nav.tabs a[aria-current=page]")) !== "Budget") bad("an old Spending link should open Budget");
     console.log("spending list: closed at first, A to Z, totals agree, opens and closes"); }
   await pg.goto("http://localhost:8765/?who=kk#transactions?q=woolworths"); await pg.waitForSelector("main table");
   { const bad = m => { fails++; console.log("SPLIT:", m); };
