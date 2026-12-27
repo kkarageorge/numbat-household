@@ -770,11 +770,11 @@ function superSection(){
     tile("Room left before tax", money(R.total), `By ${dfmt(end)}, after employer super`),
     tile("Lost if not used", money(E.lost), R.expiring ? `Unused ${fyName(S.fy - 5)} room, ends ${dfmt(end)}` : "Nothing ends this year"),
     tile("Real cost of the extra", money(E.cost), x ? `${money(x)} in, ${money(E.refund)} back at tax time` : "Nothing extra chosen")));
-  const pick = (label, v) => h("button", {class: "btn", type: "button", "aria-pressed": String(Math.round(v) === Math.round(x)), onclick: () => save({planned: Math.floor(v)})}, label);
+  const pick = (label, v) => h("button", {class: "btn", type: "button", "aria-pressed": String(Math.round(v) === Math.round(x)), onclick: () => save({planned: Math.round(v * 100) / 100})}, label);
   const c = h("div", {class: "card"}, h("h2", null, "What if I put extra into super?"),
     h("div", {class: "filters"}, h("label", null, "Extra before tax ", moneyInput(x, v => save({planned: Math.max(0, v || 0)}))), pick("Nothing extra", 0),
       R.useExpiring ? pick("Use the room that ends", R.useExpiring) : null, R.total ? pick("Use all the room", R.total) : null));
-  if (E.over > 0) c.append(h("p", {class: "neg"}, `This is ${money(E.over)} over the room left. Going over the cap means extra tax.`));
+  if (E.over >= 1) c.append(h("p", {class: "neg"}, `This is ${money(E.over)} over the room left. Going over the cap means extra tax.`));
   c.append(h("p", {style: "font-size:17px"}, x
     ? h("span", null, `${money(x)} into super costs about `, h("b", null, money(E.cost)), ` after tax and adds `, h("b", null, money(E.lands)), ` to super. In ${E.years} years that is about `, h("b", null, money(E.inSuper)), `, against `, h("b", null, money(E.onLoan)), " from putting the same cost on the home loan.")
     : "Choose an amount to compare it with putting the same money on the home loan."));
