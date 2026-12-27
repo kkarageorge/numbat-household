@@ -153,13 +153,20 @@ function build(D, side, opts = {}){
 /* The allowance steps from the workbook: money in, less tax set aside, joint costs, joint savings and school fees,
    and what is left is split in two. Pay is this month's; costs are a twelfth of the next 12 months, so a big bill in one month doesn't swing it (KK 27 Dec 2026). Which lines are pay and which are the allowances
    themselves comes from the "allowance" setting (payKeys, skipKeys), so no names live in this file. */
+/* Tax to hold back in a month. taxLater = [[first month, amount], ...]: the hold-back changes by itself when a new
+   tax year needs a different amount (27 Dec 2026). */
+function taxHoldAt(settings, m){
+  let t = +settings.taxHold || 0;
+  for (const [from, amt] of [...(settings.taxLater || [])].sort((a, b) => a[0] < b[0] ? -1 : 1)) if (ym(from) <= m) t = +amt || 0;
+  return t;
+}
 function allowance(B, settings = {}){
   const f = key => { const l = B.lines.find(x => x.key === key); const r = l && l.rows.find(x => x.m === B.W.cur); return r ? r.forecast : 0; };
   const skip = new Set(settings.skipKeys || []);
   const school = B.lines.filter(l => l.owner === "joint" && l.dir === "out" && /school fees/i.test(l.name)).reduce((s, l) => s + l.next12 / 12, 0);
   const costs = B.lines.filter(l => l.owner === "joint" && l.dir === "out" && l.inCash && !skip.has(l.key) && !/school fees/i.test(l.name))
                        .reduce((s, l) => s + l.next12 / 12, 0);
-  const pay = (settings.payKeys || []).reduce((s, k) => s + f(k), 0), tax = +settings.taxHold || 0, sav = +settings.jointSavings || 0;
+  const pay = (settings.payKeys || []).reduce((s, k) => s + f(k), 0), tax = taxHoldAt(settings, B.W.cur), sav = +settings.jointSavings || 0;
   const left = pay - tax - costs - sav - school;
   return {steps: [["Pay coming in", pay], ["Less tax set aside", -tax], ["Less joint costs", -costs], ["Less joint savings", -sav], ["Less school fees", -school]],
           left, each: left / 2};
@@ -226,6 +233,6 @@ function findRecurring(txns, today, skipLine = () => false){
   return out.sort((a, b) => b.yearly - a.yearly);
 }
 
-const api = {ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, build, allowance, payoff, minRepayment, payeeKey, findRecurring};
+const api = {ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);

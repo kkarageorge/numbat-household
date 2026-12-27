@@ -80,6 +80,8 @@ t("subscription checker: steady monthly payee found, price rise and stop flagged
 });
 t("allowance splits what is left in two", () => {
   const a = C.allowance(B, {taxHold: 1000, payKeys: ["j_pay"], skipKeys: []}); assert.ok(Math.abs(a.left - (6000 - 1000 - (1000 + 2000 / 12 + 4 * 400 / 12))) < 0.01);
+  const hold = x => -C.allowance(B, {taxHold: 1000, taxLater: x, payKeys: [], skipKeys: []}).steps[1][1];
+  assert.equal(hold([["2000-01-01", 700]]), 700); assert.equal(hold([["2999-01-01", 700]]), 1000);
   // yearly bills count as a twelfth
   assert.equal(a.each, a.left / 2);
 });
