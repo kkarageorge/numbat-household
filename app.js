@@ -466,7 +466,7 @@ function transactions(){
     if (q.line === "own" && !own) return false;
     if (q.line && !["unsorted", "own"].includes(q.line) && String(line) !== q.line) return false;
     if (q.acct && String(acct) !== q.acct) return false;
-    if (term && !((l && (l.code || "").toLowerCase() === term) || String(payee || "").toLowerCase().includes(term) || (details().get(id) || {text: ""}).text.toLowerCase().includes(term) || String(Math.abs(amt)).includes(term.replace(/[$,]/g, "")))) return false;
+    if (term && !((l && (l.code || "").toLowerCase() === term) || String(payee || "").toLowerCase().includes(term) || (details().get(id) || {text: ""}).text.toLowerCase().includes(term) || [amt, t[9]].some(v => v != null && String(Math.abs(v)).includes(term.replace(/[$,]/g, ""))))) return false;
     return true;
   });
   // Pending: shown apart, not counted until the bank posts them
@@ -479,9 +479,9 @@ function transactions(){
   if (rows.length > txLimit) box.append(h("button", {class: "btn", onclick: () => { txLimit += 500; render(); }}, `Show more (${rows.length - txLimit} left)`));
   return box;
 }
-const HOW = {override: "moved by hand", split: "split by hand", pair: "move between accounts", loan: "loan account", rule: "rule", fee: "fee, filed with its purchase", unsorted: "", pending: "pending"};
+const HOW = {override: "moved by hand", split: "split by hand", pair: "move between accounts", loan: "loan account", rule: "rule", fee: "card fee", unsorted: "", pending: "pending"};
 /* The controls for one transaction: move it to another line, always do so for the payee, or split it. */
-function lineCell([id, date, amt, payee, acct, line, how, own, split], lmap, amap, visLines, extra){
+function lineCell([id, date, amt, payee, acct, line, how, own, split, bank], lmap, amap, visLines, extra){
   if (how === "split"){   // one row per part; the whole split arrives only when all of it is this person's to see
     const l = lmap.get(line);
     return h("div", null, h("div", null, l ? lname(l) : "", side === "all" && l ? ` (${ownerLabel(l.owner)})` : ""),
@@ -495,17 +495,18 @@ function lineCell([id, date, amt, payee, acct, line, how, own, split], lmap, ama
     h("optgroup", {label: amt > 0 ? "Refund of spending" : "Money in given back"}, ...visLines.filter(l => !l.retired && (amt < 0 ? l.dir === "in" : l.dir === "out") && l.id !== line).map(l => h("option", {value: l.id}, lname(l) + (side === "all" ? ` (${ownerLabel(l.owner)})` : "")))));
   const always = h("label", {class: "how", style: "display:block"}, h("input", {type: "checkbox"}), " always do this for this payee");
   sel.addEventListener("change", () => change("setLine", {txn: id, line: /^\d+$/.test(sel.value) ? +sel.value : null, own: sel.value === "own", always: always.querySelector("input").checked}));
+  // 27 Dec 2026: amt includes the card's overseas fee; a split must add up to the bank amount, so it uses bank when sent
   const splitBtn = own || (amap.get(acct) || {}).role === "loan" ? null : h("button", {class: "btn quiet", title: "Put parts of this on different lines",
-    onclick: () => openSplit(id, +amt, [{line: line || null, amount: Math.abs(amt)}, {line: null, amount: 0, auto: true}], false)}, "Split");
+    onclick: () => openSplit(id, +(bank ?? amt), [{line: line || null, amount: Math.abs(bank ?? amt)}, {line: null, amount: 0, auto: true}], false)}, "Split");
   return h("div", null, sel, always, h("div", {class: "how"}, HOW[how] || ""), splitBtn, extra);
 }
 function txTable(rows, lmap, amap, visLines, readOnly){
   const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "Date"), h("th", null, "Payee"), h("th", {class: "hide-sm"}, "Account"), h("th", {class: "num"}, "Amount"), h("th", null, "Line"))));
   const tb = h("tbody");
   let editorShown = false;
-  for (const [id, date, amt, payee, acct, line, how, own, split] of rows){
+  for (const [id, date, amt, payee, acct, line, how, own, split, bank] of rows){
     const a = amap.get(acct);
-    const cell = readOnly ? h("span", {class: "muted"}, "—") : lineCell([id, date, amt, payee, acct, line, how, own, split], lmap, amap, visLines,
+    const cell = readOnly ? h("span", {class: "muted"}, "—") : lineCell([id, date, amt, payee, acct, line, how, own, split, bank], lmap, amap, visLines,
       detailOpen === id ? detailBox(id) : h("button", {class: "btn quiet", "aria-label": `Describe ${payee || "transaction"} ${dfmt(date)}`, onclick: () => { detailOpen = id; render(); const e = $(".detailbox input"); if (e) e.focus(); }}, details().has(id) ? "Edit description" : "Describe"));
     tb.append(h("tr", null, h("td", {style: "white-space:nowrap"}, dfmt(date)), payeeCell(id, payee),
       h("td", {class: "hide-sm"}, a ? a.label : h("span", {class: "muted"}, "Other account")), h("td", {class: "num" + (amt < 0 ? "" : " pos")}, money2(+amt)), h("td", null, cell)));

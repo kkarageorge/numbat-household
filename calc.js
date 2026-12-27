@@ -183,7 +183,7 @@ function payoff(balance, ratePct, monthly, fromMonth, maxMonths = 600){
 function minRepayment(limit, ratePct, months){ const r = ratePct / 100 / 12; return limit * r / (1 - Math.pow(1 + r, -months)); }
 
 /* Subscription checker (23 Dec 2026). Finds payments that repeat on a steady rhythm from the same payee.
-   txns rows: [id, date, amount, payee, acct, line, how, own]. Only money out, never moves between our own accounts.
+   txns rows: [id, date, amount (card fee included), payee, acct, line, how, own, split, bank amount if a fee was added]. Only money out, never moves between our own accounts.
    skipLine(lineId) -> true leaves a line out (allowances, mortgage). Returns one row per payee, newest first. */
 function payeeKey(p){
   const words = String(p || "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").split(/\s+/)
