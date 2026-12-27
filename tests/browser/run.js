@@ -79,6 +79,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#spending"); await pg.waitForSelector(".fold.grp-h");
     if (await pg.locator(".fold.grp-h[aria-expanded=true]").count()) bad("categories should start closed");
     const names = await pg.evaluate(() => { const out = []; let cur = []; for (const e of document.querySelector(".list").children){ if (e.matches(".dir")){ out.push(cur); cur = []; } if (e.matches(".grp-h")) cur.push(e.children[0].lastChild.textContent); } out.push(cur); return out; });
+    const mi = names.map(a => a.length > 0).lastIndexOf(true), mineOut = names.splice(mi, 1)[0] || []; if (mineOut.join() !== "Other,Fun") bad("Mine's saved category order not used " + JSON.stringify(mineOut));
     if (names.some(a => a.join() !== [...a].sort((x, y) => x.localeCompare(y)).join())) bad("categories not A to Z " + JSON.stringify(names));
     if (names.some(a => a.length === 1)) bad("a lone category still has a heading"); const n0 = await ln(); if (!n0) bad("lines of a lone category should show");
     const sums = await pg.evaluate(() => { const v = e => +e.lastElementChild.textContent.replace(/[$,]/g, ""), d = [...document.querySelectorAll(".list .dir")].map(v); return [v(document.querySelector(".own-h")), d[0] - d[1]]; });

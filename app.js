@@ -215,7 +215,8 @@ function budget(){
     for (const dir of ["in", "out"]){
       const ds = ol.filter(l => l.dir === dir && !moved(l)); if (!ds.length) continue;
       list.append(h("div", {class: "dir"}, h("span", null, dir === "in" ? "Cash Inflows" : "Cash Outflows"), h("span", {class: "num"}, money(total(ds)))));
-      const groups = [...new Set(ds.map(l => l.grp))].sort((x, y) => x.localeCompare(y)), only = groups.length === 1;   // a lone category needs no heading
+      const want = setting(o === "joint" ? "orderjoint" : "ordermine")[dir] || [], at = g => { const i = want.indexOf(g); return i < 0 ? want.length : i; };   // a saved order of categories first, the rest A to Z (KK 27 Dec 2026)
+      const groups = [...new Set(ds.map(l => l.grp))].sort((x, y) => at(x) - at(y) || x.localeCompare(y)), only = groups.length === 1;   // a lone category needs no heading
       for (const g of groups){
         const gl = ds.filter(x => x.grp === g).sort((x, y) => x.name.localeCompare(y.name)), key = `${o}:${dir}:${g}`, open = only || listOpen.has(key);
         const info = gl.every(l => !l.inCash);
