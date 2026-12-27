@@ -146,14 +146,14 @@ function build(D, side, opts = {}){
 }
 
 /* The allowance steps from the workbook: money in, less tax set aside, joint costs, joint savings and school fees,
-   and what is left is split in two. Uses this month's forecast. Which lines are pay and which are the allowances
+   and what is left is split in two. Pay is this month's; costs are a twelfth of the next 12 months, so a big bill in one month doesn't swing it (KK 27 Dec 2026). Which lines are pay and which are the allowances
    themselves comes from the "allowance" setting (payKeys, skipKeys), so no names live in this file. */
 function allowance(B, settings = {}){
   const f = key => { const l = B.lines.find(x => x.key === key); const r = l && l.rows.find(x => x.m === B.W.cur); return r ? r.forecast : 0; };
   const skip = new Set(settings.skipKeys || []);
-  const school = B.lines.filter(l => l.owner === "joint" && l.dir === "out" && /school fees/i.test(l.name)).reduce((s, l) => s + (l.rows.find(r => r.m === B.W.cur) || {}).forecast || 0, 0);
+  const school = B.lines.filter(l => l.owner === "joint" && l.dir === "out" && /school fees/i.test(l.name)).reduce((s, l) => s + l.next12 / 12, 0);
   const costs = B.lines.filter(l => l.owner === "joint" && l.dir === "out" && l.inCash && !skip.has(l.key) && !/school fees/i.test(l.name))
-                       .reduce((s, l) => s + (l.rows.find(r => r.m === B.W.cur) || {}).forecast || 0, 0);
+                       .reduce((s, l) => s + l.next12 / 12, 0);
   const pay = (settings.payKeys || []).reduce((s, k) => s + f(k), 0), tax = +settings.taxHold || 0, sav = +settings.jointSavings || 0;
   const left = pay - tax - costs - sav - school;
   return {steps: [["Pay coming in", pay], ["Less tax set aside", -tax], ["Less joint costs", -costs], ["Less joint savings", -sav], ["Less school fees", -school]],

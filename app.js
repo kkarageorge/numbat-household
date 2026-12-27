@@ -390,7 +390,7 @@ function allowanceBox(){
   const t = h("table", null, h("tbody", null, ...a.steps.map(([k, v]) => h("tr", null, h("td", null, k), h("td", {class: "num"}, money(v)))),
     h("tr", {class: "total"}, h("td", null, "Left to split"), h("td", {class: "num"}, money(a.left))),
     h("tr", {class: "total"}, h("td", null, "Each person's share"), h("td", {class: "num"}, money(a.each)))));
-  return h("details", {open: true}, h("summary", null, `How the allowance is worked out (${C.mLabel(B.W.cur)} forecast)`), t,
+  return h("details", {open: true}, h("summary", null, `How the allowance is worked out (${C.mLabel(B.W.cur)} pay, costs evened out over a year)`), t,
     h("p", {class: "muted", style: "font-size:13px"}, `Tax set aside: ${money(setting("allowance").taxHold)} a month, kept in the database settings. This is the workbook rule: what is left is split in two.`));
 }
 

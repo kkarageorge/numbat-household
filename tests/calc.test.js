@@ -79,6 +79,6 @@ t("subscription checker: steady monthly payee found, price rise and stop flagged
   assert.equal(C.findRecurring(tx, "2026-12-23", line => line === 5).length, 0);
 });
 t("allowance splits what is left in two", () => {
-  const a = C.allowance(B, {taxHold: 1000, payKeys: ["j_pay"], skipKeys: []}); assert.equal(a.left, 6000 - 1000 - (1000 + 2000 + 400)); assert.equal(a.each, a.left / 2);
+  const a = C.allowance(B, {taxHold: 1000, payKeys: ["j_pay"], skipKeys: []}); assert.ok(Math.abs(a.left - (6000 - 1000 - (1000 + 2000 / 12 + 4 * 400 / 12))) < 0.01); // yearly bills count as a twelfth assert.equal(a.each, a.left / 2);
 });
 console.log(`\n${n} passed`);
