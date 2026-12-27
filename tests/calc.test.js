@@ -107,6 +107,8 @@ t("goals count own purchases by line or payee, with clear days since the last on
   G.txns.push([8, "2027-01-08", -5, "EFTPOS 08/01 08:15TEA ROOM", 9, 3, "rule", false], [9, "2027-01-09", -5, "EFTPOS 09/01 12:15TEA ROOM", 9, 3, "rule", false], [10, "2027-01-09", -5, "EFTPOS 09/01 08:15KITE", 9, 1, "rule", false]);
   const [e] = C.goals(G, [{name: "Early", match: "kite", early: "10:30", lines: [3], from: "2027-01-01"}], "kk"); assert.deepEqual([e.since, e.before, e.last], [{n: 1, spent: 5}, {n: 1, spent: 30}, "2027-01-08"]);
   const [m] = C.goals(G, [{name: "Two lines", lines: [1, 3], from: "2027-01-01"}], "kk"); assert.deepEqual([m.since, m.before], [{n: 4, spent: 25}, {n: 2, spent: 50}]);
+  G.accounts = [{id: 9, owner: "kk"}, {id: 8, owner: "joint"}]; G.txns.push([12, "2027-01-02", -6, "MUG", 8, 3, "rule", false], [13, "2027-01-02", -6, "MUG", 8, 2, "rule", false]);
+  const [j] = C.goals(G, [{name: "Right card", paidBy: "joint", from: "2027-01-01"}], "kk"); assert.deepEqual([j.since, j.streak], [{n: 1, spent: 6}, 8]);
   G.budget = [[1, "2026-12-01", 9, "decided"], [1, "2027-01-01", 40, "decided"], [1, "2027-02-01", 50, "decided"]]; G.txns.push([11, "2027-01-09", 4, "TEAPOT SHOP", 9, 1, "rule", false]);
   const [y] = C.goals(G, [{name: "Cap", line: 1, limit: 300, from: "2027-01-01"}], "kk"); assert.deepEqual([y.since.spent, y.planned, y.limit, y.before.spent], [12, 40, 300, 0]);
   assert.equal(C.goals(G, undefined, "kk").length, 0);

@@ -96,11 +96,13 @@ function register(D, line){
 function goals(D, list, owner){
   const mine = new Set((D.lines || []).filter(l => l.owner === owner && !l.transfer).map(l => l.id)), today = String(D.today).slice(0, 10);
   const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5), sum = r => ({n: r.length, spent: Math.round(-r.reduce((s, x) => s + +x[2], 0) * 100) / 100});
+  // "paidBy": own purchases paid from an account of that side, such as the joint card used for a personal purchase
+  const sideOf = new Map((D.accounts || []).map(a => [a.id, a.owner])), paidBy = (g, x) => sideOf.get(x[4]) === g.paidBy;
   // "lines" limits every kind of goal to those lines. "early": also count purchases on the goal's lines made before that time; only some bank rows carry one ("EFTPOS 07/11 09:31")
   const early = (g, x) => { const t = g.early && g.lines && /EFTPOS \d\d\/\d\d (\d\d:\d\d)/.exec(x[3] || ""); return !!t && t[1] >= "04:00" && t[1] < g.early; };
-  return (list || []).filter(g => g && g.name && /^\d{4}-\d\d-\d\d$/.test(g.from) && (g.line || g.match || g.lines)).map(g => {
+  return (list || []).filter(g => g && g.name && /^\d{4}-\d\d-\d\d$/.test(g.from) && (g.line || g.match || g.lines || g.paidBy)).map(g => {
     const words = String(g.match || "").toLowerCase().split("|").filter(Boolean), before = `${+g.from.slice(0, 4) - 1}${g.from.slice(4)}`;
-    const rows = (D.txns || []).filter(x => mine.has(x[5]) && (g.limit || +x[2] < 0 && x[6] !== "fee") && !x[7] && (g.line ? x[5] === g.line : (!g.lines || g.lines.includes(x[5])) && (g.lines && !g.match && !g.early || words.some(w => String(x[3] || "").toLowerCase().includes(w)) || early(g, x))))
+    const rows = (D.txns || []).filter(x => mine.has(x[5]) && (g.limit || +x[2] < 0 && x[6] !== "fee") && !x[7] && (!g.paidBy || paidBy(g, x)) && (g.paidBy ? true : g.line ? x[5] === g.line : (!g.lines || g.lines.includes(x[5])) && (g.lines && !g.match && !g.early || words.some(w => String(x[3] || "").toLowerCase().includes(w)) || early(g, x))))
       .map(x => [x[0], String(x[1]).slice(0, 10), x[2]]);
     const last = rows.reduce((m, x) => x[1] > m ? x[1] : m, ""), started = today >= g.from;
     // "limit": a yearly amount for one line, after money back; "planned" is that line's forecast from the start to this month
