@@ -174,38 +174,44 @@ function upcomingTable(){
 }
 
 /* ---------- Spending ---------- */
-const listClosed = new Set();   // folded owner / category rows in the Spending list
+let lastSel = null; const ownClosed = new Set(), listOpen = new Set();   // Spending list: Joint / Mine start open, categories start closed
 const openFY = new Map();   // line id -> Set of open financial years
 const KIND = {decided: "Decided", known: "Bill", run_rate: "Run rate", off: "Off"};
 function spending(){
   const lines = B.lines.filter(l => !l.retired || route.q.retired);
   let sel = lines.find(l => String(l.id) === route.q.line);
+  if (sel && lastSel !== sel.id){ listOpen.add(`${sel.owner}:${sel.dir}:${sel.grp}`); ownClosed.delete(sel.owner); }   // the picked line's category opens with it, and can be closed again
+  lastSel = sel ? sel.id : null;
   const wrap = h("div", {class: "split" + (sel ? " has-detail" : "")});
   const list = h("div", {class: "card list"});
-  // KK 26-Dec-2026: first fold is Joint / Mine, then the category; each folded row shows its next-12-month total
-  const sum = ls => ls.reduce((s, l) => s + (l.dir === "in" ? 1 : -1) * (l.next12 || 0), 0);
-  const fold = (key, label, cls, total, open) => h("button", {type: "button", class: "fold " + cls, "aria-expanded": String(open), onclick: () => { listClosed.has(key) ? listClosed.delete(key) : listClosed.add(key); render(); }},
-    h("span", null, (open ? "▾ " : "▸ ") + label), h("span", {class: "num muted"}, total));
+  // KK 27-Dec-2026: four clear levels (Joint / Mine, Money in / out, category, line), A to Z, categories closed until opened
+  const total = ls => ls.reduce((s, l) => s + (l.inCash ? l.next12 || 0 : 0), 0);   // information-only lines (loan interest) are not cash, so no total counts them
+  const fold = (cls, open, label, amount, flip) => h("button", {type: "button", class: "fold " + cls, "aria-expanded": String(open), onclick: () => { flip(); render(); }},
+    h("span", null, h("span", {class: "tw", "aria-hidden": "true"}, open ? "▾" : "▸"), label), amount);
+  const flip = (set, key) => () => { set.has(key) ? set.delete(key) : set.add(key); };
+  const lineBtn = l => h("button", {type: "button", class: "ln", "aria-current": String(sel === l), onclick: () => go("spending", {line: l.id})},
+    h("span", null, h("span", {class: "nm"}, l.name), l.reviewedAt ? null : h("span", {class: "todo", role: "img", title: "Not reviewed yet", "aria-label": "Not reviewed yet"}), l.inCash ? null : h("span", {class: "own"}, "info only")),
+    h("span", {class: "num"}, money(l.next12)));
   const owners = [...new Set(lines.map(l => l.owner))].sort((x, y) => (x === "joint" ? 0 : 1) - (y === "joint" ? 0 : 1));
   for (const o of owners){
-    const ol = lines.filter(l => l.owner === o), oKey = "o:" + o, oOpen = !listClosed.has(oKey) || (sel && sel.owner === o);
-    if (owners.length > 1) list.append(fold(oKey, ownerLabel(o), "own-h", "Net " + money(sum(ol)), oOpen));
+    const ol = lines.filter(l => l.owner === o), oOpen = !ownClosed.has(o);
+    const net = Math.round(total(ol.filter(l => l.dir === "in")) - total(ol.filter(l => l.dir === "out")));
+    list.append(fold("own-h", oOpen, ownerLabel(o), h("span", {class: "num" + (net < 0 ? " neg" : "")}, money(net)), flip(ownClosed, o)),
+      h("div", {class: "own-sub"}, h("span", null, "next 12 months"), h("span", null, net < 0 ? "more out than in" : "more in than out")));
     if (!oOpen) continue;
     for (const dir of ["in", "out"]){
       const ds = ol.filter(l => l.dir === dir); if (!ds.length) continue;
-      list.append(h("div", {class: "dir"}, dir === "in" ? "Money in" : "Money out", h("span", {class: "muted", style: "font-size:12px;font-weight:400;margin-left:6px"}, "next 12 months")));
-      const groups = [...new Set(ds.map(l => l.grp))].sort((x, y) => x.localeCompare(y));
+      list.append(h("div", {class: "dir"}, h("span", null, dir === "in" ? "Money in" : "Money out"), h("span", {class: "num"}, money(total(ds)))));
+      const groups = [...new Set(ds.map(l => l.grp))].sort((x, y) => x.localeCompare(y)), only = groups.length === 1;   // a lone category needs no heading
       for (const g of groups){
-        const gl = ds.filter(x => x.grp === g), gKey = `g:${o}:${dir}:${g}`, gOpen = !listClosed.has(gKey) || (sel && gl.includes(sel));
-        list.append(fold(gKey, g, "grp-h", money(gl.reduce((s, l) => s + (l.next12 || 0), 0)), gOpen));
-        if (!gOpen) continue;
-        for (const l of gl.sort((x, y) => x.name.localeCompare(y.name)))
-          list.append(h("button", {type: "button", class: "ln" + (l.reviewedAt ? "" : " unrev"), "aria-current": String(sel === l), onclick: () => go("spending", {line: l.id})},
-            h("span", null, h("span", {class: "nm"}, l.name), l.inCash ? null : h("span", {class: "own"}, "info only")),
-            h("span", {class: "num muted"}, money(l.next12))));
+        const gl = ds.filter(x => x.grp === g).sort((x, y) => x.name.localeCompare(y.name)), key = `${o}:${dir}:${g}`, open = only || listOpen.has(key);
+        const info = gl.every(l => !l.inCash);
+        if (!only) list.append(fold("grp-h", open, g, h("span", {class: "num"}, info ? h("span", {class: "own"}, "info only") : null, info ? " " + money(gl.reduce((s, l) => s + (l.next12 || 0), 0)) : money(total(gl))), flip(listOpen, key)));
+        if (open) gl.forEach(l => list.append(lineBtn(l)));
       }
     }
   }
+  if (lines.some(l => !l.reviewedAt)) list.append(h("p", {class: "key"}, h("span", {class: "todo", "aria-hidden": "true"}), " Not reviewed yet"));
   list.append(h("div", {style: "padding:12px 8px"}, h("button", {class: "btn", onclick: addLine}, "+ Add a line"), " ",
     h("button", {class: "btn quiet", onclick: () => go("spending", Object.assign({}, route.q, {retired: route.q.retired ? "" : "1"}))}, route.q.retired ? "Hide retired lines" : "Show retired lines")));
   const det = h("div", {class: "detail", "data-line": sel ? String(sel.id) : ""});

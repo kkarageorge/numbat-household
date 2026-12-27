@@ -9,7 +9,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   r.writeHead(200, {"content-type": types[path.extname(f)] || "text/plain"}); fs.createReadStream(f).pipe(r); }).listen(8765);
 (async () => {
   const b = await chromium.launch(); const errors = []; let fails = 0; const jobs = [];   // each job has its own browser context, so they run side by side
-  const views = ["overview", "spending?line=4", "spending?line=7", "transactions", "subscriptions", "plans", "mortgage", "longterm"];
+  const views = ["overview", "spending", "spending?line=4", "spending?line=7", "transactions", "subscriptions", "plans", "mortgage", "longterm"];
   for (const [w, hgt] of [[384, 800], [720, 900], [1360, 900]]) for (const scheme of ["light", "dark"]) for (const who of ["kk", "b"]) {
     if (who === "b" && (scheme === "dark" || w === 720)) continue;
     jobs.push(async () => {
@@ -61,10 +61,21 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     await pg.click(".scacts button:has-text('Delete')"); await pg.click(".scacts button:has-text('Yes, delete')"); await pg.waitForTimeout(300);
     if ((await pg.locator(".sctab").count()) !== 1) { fails++; console.log("PLANS: delete did not remove the scenario"); } else console.log("scenarios: edit, save, duplicate, rename, delete work"); }
   await pg.goto("http://localhost:8765/?who=kk#spending"); await pg.waitForSelector(".fold.own-h");
-  { const n0 = await pg.locator(".list button.ln").count(); await pg.locator(".fold.own-h").first().click(); await pg.waitForTimeout(150);
-    const n1 = await pg.locator(".list button.ln").count(); await pg.locator(".fold.grp-h").first().click(); await pg.waitForTimeout(150);
-    const n2 = await pg.locator(".list button.ln").count();
-    if (!(n1 < n0 && n2 < n1)) { fails++; console.log("SPENDING: folding did not hide lines", n0, n1, n2); } else console.log(`spending folds: ${n0} -> ${n1} (Joint folded) -> ${n2} (a category folded)`); }
+  { const bad = m => { fails++; console.log("SPENDING LIST:", m); }, ln = () => pg.locator(".list button.ln").count(), grp = pg.locator(".fold.grp-h");
+    await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#spending"); await pg.waitForSelector(".fold.grp-h");
+    if (await pg.locator(".fold.grp-h[aria-expanded=true]").count()) bad("categories should start closed");
+    const names = await pg.evaluate(() => { const out = []; let cur = []; for (const e of document.querySelector(".list").children){ if (e.matches(".dir")){ out.push(cur); cur = []; } if (e.matches(".grp-h")) cur.push(e.children[0].lastChild.textContent); } out.push(cur); return out; });
+    if (names.some(a => a.join() !== [...a].sort((x, y) => x.localeCompare(y)).join())) bad("categories not A to Z " + JSON.stringify(names));
+    if (names.some(a => a.length === 1)) bad("a lone category still has a heading"); const n0 = await ln(); if (!n0) bad("lines of a lone category should show");
+    const sums = await pg.evaluate(() => { const v = e => +e.lastElementChild.textContent.replace(/[$,]/g, ""), d = [...document.querySelectorAll(".list .dir")].map(v); return [v(document.querySelector(".own-h")), d[0] - d[1]]; });
+    if (sums[0] !== 91800) bad("Joint net should leave out information-only interest, got " + sums[0]);
+    if (Math.abs(sums[0] - sums[1]) > 1) bad("net is not in less out " + sums);
+    await grp.first().click(); await pg.waitForTimeout(100); const n1 = await ln(); if (n1 <= n0) bad("category did not open");
+    await grp.first().click(); await pg.waitForTimeout(100); if (await ln() !== n0) bad("category did not close");
+    await pg.locator(".fold.own-h").first().click(); await pg.waitForTimeout(100); if (await ln() >= n0) bad("Joint did not fold");
+    await pg.goto("http://localhost:8765/?who=kk#spending?line=4"); await pg.waitForSelector(".list button.ln[aria-current=true]");
+    await pg.locator(".fold.grp-h[aria-expanded=true]").first().click(); await pg.waitForTimeout(100); if (await pg.locator(".list button.ln[aria-current=true]").count()) bad("the picked line's category can't be closed");
+    console.log("spending list: closed at first, A to Z, totals agree, opens and closes"); }
   await pg.goto("http://localhost:8765/?who=kk#transactions?q=woolworths"); await pg.waitForSelector("main table");
   { const bad = m => { fails++; console.log("SPLIT:", m); };
     await pg.locator("main button:has-text('Split')").first().click(); await pg.waitForSelector(".spliteditor");
