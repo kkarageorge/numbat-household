@@ -801,6 +801,14 @@ function superSection(){
     h("td", {class: t.done ? "muted" : ""}, t.t, t.done ? " (done)" : "")))))));
   return box;
 }
+/* What the loan is being paid now, a month: the latest weekly payment, so a new rate shows straight away (28 Dec 2026: an average of
+   three months gave a different payoff date from the long-term plan). 0 when the payments aren't weekly. */
+function loanPace(){
+  const l = (D.lines || []).find(x => x.key === "j_mortgage"), r = l ? (D.txns || []).filter(x => x[5] === l.id && +x[2] < 0).sort((a, b) => String(b[1]).localeCompare(String(a[1]))) : [];
+  const gap = (a, b) => (Date.parse(a[1]) - Date.parse(b[1])) / 864e5, w = r.length > 2 ? gap(r[0], r[2]) : 0;
+  return w >= 10 && w <= 18 ? Math.round(-r[0][2] * 52 / 12) : 0;
+}
+const mortNow = () => { const M = setting("mortgage"), n = loanPace(); return n ? Object.assign({}, M, {paceMonthly: n}) : M; };
 function loanSection(v){
   const mortExtra = +v.extra || 0;
   const M = setting("mortgage"), loan = (D.accounts || []).find(a => a.role === "loan");
@@ -810,15 +818,15 @@ function loanSection(v){
   const J = C.build(D, hasMine() ? "all" : "joint");
   const lastFull = [1, 2, 3].map(n => C.addM(J.W.cur, -n));
   const actualOf = key => { const l = J.lines.find(x => x.key === key); return l ? lastFull.reduce((s, m) => s + ((l.rows.find(r => r.m === m) || {}).actual || 0), 0) / 3 : 0; };
-  const joint = actualOf("j_mortgage"), extraMine = actualOf("k_loan_extra");
+  const latest = loanPace(), joint = latest || actualOf("j_mortgage"), extraMine = actualOf("k_loan_extra");
   const now = joint + extraMine || M.paceMonthly || 0;
   const minP = C.minRepayment(M.limit, M.rate, M.term);
   const base = C.payoff(bal, M.rate, now, J.W.cur), withX = C.payoff(bal, M.rate, now + mortExtra, J.W.cur);
   const intFY = (() => { const l = J.lines.find(x => x.key === "j_mort_int"); return l ? l.rows.filter(r => C.fyOf(r.m) === C.fyOf(J.W.cur) && r.m <= J.W.cur).reduce((s, r) => s + r.actual, 0) : 0; })();
-  box.append(h("p", {class: "muted", style: "font-size:13px"}, `Home loan balance as at ${dfmt(loan.balDate)} from PocketSmith · repayments are the average of ${C.mLabel(lastFull[2])} to ${C.mLabel(lastFull[0])} · rate from settings`));
+  box.append(h("p", {class: "muted", style: "font-size:13px"}, `Home loan balance as at ${dfmt(loan.balDate)} from PocketSmith · repayments are ${latest ? "the latest weekly payment over a year" : `the average of ${C.mLabel(lastFull[2])} to ${C.mLabel(lastFull[0])}`} · rate from settings`));
   box.append(h("div", {class: "tiles"},
     tile("Loan balance", money(bal), dfmt(loan.balDate)),
-    tile("Paying each month", money(now), extraMine ? `${money(joint)} joint + ${money(extraMine)} from my money` : "Average of the last three months"),
+    tile("Paying each month", money(now), extraMine ? `${money(joint)} joint + ${money(extraMine)} from my money` : latest ? "The latest weekly payment × 52 ÷ 12" : "Average of the last three months"),
     tile("Gone by", base.end ? mLong(base.end) : "Never", base.end ? `${Math.floor(base.months / 12)} years ${base.months % 12} months at this pace` : "Payments don't cover the interest"),
     tile("Interest this year", money(intFY), "Since 1 July, from the bank")));
   const rate = h("input", {type: "number", step: "0.01", min: "0", value: M.rate, style: "width:90px", "aria-label": "Interest rate"});
@@ -853,7 +861,7 @@ function loanChart(bal, rate, pay, extra){
 }
 
 function longtermSection(v){
-  const base = setting("longterm"), M = setting("mortgage");
+  const base = setting("longterm"), M = mortNow();
   if (!base.bGross) return h("div", {class: "card"}, "The long-term settings have not been set up yet.");
   const p0 = Object.assign({}, v.lt); p0.rate = p0.rate || M.rate;
   if (ltTryFor !== scId){ ltTry = {}; ltTryFor = scId; }
@@ -929,7 +937,7 @@ function headline(v){
   const first = b.bal.find(x => x.m >= b.W.cur && x.end < 0), out = [];
   out.push(first ? h("span", null, "Cash first falls below zero in ", h("b", null, mLong(first.m)), first.m !== low.m ? `, and is lowest in ${mLong(low.m)} at ` : ", at ", h("b", null, money(low.amount)), ".")
     : h("span", null, "Cash stays above zero for the next 12 months. It is lowest in ", h("b", null, mLong(low.m)), ", at ", h("b", null, money(low.amount)), "."));
-  const lt = (v || scBase()).lt, M = setting("mortgage"), loan = (D.accounts || []).find(a => a.role === "loan");
+  const lt = (v || scBase()).lt, M = mortNow(), loan = (D.accounts || []).find(a => a.role === "loan");
   if (side !== "mine" && loan && lt.bGross){
     const p = Object.assign({}, lt, {rate: lt.rate || M.rate}), bal = Math.abs(+loan.bal || 0), run = mode => L.simulate(p, M, b.W.cur, bal, mode), sc = run("scenario"), pace = run("pace");
     const at = r => r.end ? `${MS[r.end.m]} ${r.end.y}` : "after 40 years";

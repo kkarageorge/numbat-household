@@ -76,6 +76,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   { const bad = m => { fails++; console.log("CHOICES:", m); }; await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#longterm"); await pg.waitForSelector("#choices");
     const gone = () => pg.locator(".lt .tile .val").first().textContent(), calls = () => pg.evaluate(() => window.__calls.length), g0 = await gone(), c0 = await calls();
     if (!/home loan is gone in/.test(await pg.textContent(".headline"))) bad("no answer at the top"); if (await pg.locator("#keydates li.main").count() !== 1) bad("loan missing from the key dates");
+    if (await pg.locator("#loan + div .tile .val").nth(1).textContent() !== "$3,250") bad("latest weekly payment not used: " + await pg.locator("#loan + div .tile .val").nth(1).textContent());
     const car = pg.locator("#choices tr:has-text('Replacing the car') .switch"); await car.click(); await pg.waitForTimeout(100);
     if (await gone() === g0 || !(await pg.locator("#trying").count()) || /Car replaced/.test(await pg.textContent("#keydates"))) bad("switching the car off changed nothing");
     await pg.locator("#choices").screenshot({path: `${out}/choices.png`}); await pg.screenshot({path: `${out}/choices-page.png`, fullPage: true});

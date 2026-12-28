@@ -34,6 +34,7 @@
     if (d % 30 === 3) txns.push([tid++, ds, -3000, "ONLINE TRANSFER", 101, WHO === "kk" ? 21 : 8, "pair", true]);
   }
   if (WHO === "kk") txns.push([-7001, ymd(new Date(today - 10 * 864e5)), 480, "Pay of $10,000, less $9,520 passed on", 201, 24, "share", false]);
+  for (let k = 0; k < 8; k++) txns.push([tid++, ymd(new Date(today - (2 + k * 7) * 864e5)), k ? -700 : -750, "LOAN PAYMENT", 101, 3, "rule", false]);   // weekly, just gone up
   // made-up subscriptions: one monthly with a price rise, one that stopped two months ago
   for (let k = 0; k < 12; k++){
     txns.push([tid++, ymd(new Date(today - (5 + k * 30.4) * 864e5)), k === 0 ? -22.99 : -18.99, "STREAMFLIX.COM MELBOURNE", 102, 11, "rule", false]);
