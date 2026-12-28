@@ -67,6 +67,12 @@ main{padding:16px 0 48px}
 .tile .lbl{font-size:13px;color:var(--muted)}
 .tile .val{font-size:26px;font-weight:700;margin:2px 0;font-variant-numeric:tabular-nums}
 .tile .sub{font-size:13px;color:var(--muted)}
+.headline{font-size:18px;margin:0 0 16px;max-width:75ch}
+.dates{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 0}
+.dates li{position:relative;border-top:2px solid var(--line);padding:12px 12px 0 0;font-size:14px}
+.dates li::before{content:"";position:absolute;top:-7px;left:0;width:12px;height:12px;border-radius:50%;background:var(--muted)}
+.dates li.main::before{background:var(--accent)} .dates li.main span{font-weight:700}
+.dates b{display:block;font-size:15px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .chart svg{width:100%;height:auto;display:block}
 .legend{display:flex;gap:16px;justify-content:center;font-size:13px;color:var(--muted);flex-wrap:wrap}
@@ -185,6 +191,7 @@ td.payee.sub{min-width:120px}
 .detailbox input{width:100%;min-height:40px;box-sizing:border-box}
 
 /* long-term */
+.lt>*{min-width:0}
 .lt{display:grid;grid-template-columns:340px 1fr;gap:16px;align-items:start}
 .rail{position:sticky;top:calc(var(--hdr) + 12px);max-height:calc(100vh - var(--hdr) - 24px);overflow-y:auto;overscroll-behavior:contain}
 .ctl{margin-bottom:14px}
@@ -224,7 +231,7 @@ footer{padding:24px 0;text-align:center;font-size:13px;color:var(--muted)}
   .card{padding:12px}
   input.money{width:92px}
   th,td{padding:5px 5px}
-  .hide-sm{display:none}
+  .hide-sm{display:none} #choices .num{white-space:normal}
 }
 </style>
 </head>

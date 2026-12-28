@@ -82,6 +82,52 @@ function incomeByYear(sc, p, from, to){
 function childYear(year, p){ const s = p.school || {}; const n = year - s.year0; const c = p.child || "Child";
   if (year > s.end) return `after ${c} finishes school`; if (n < 1) return year === s.year0 ? `${c} in pre-primary` : `${c} in kindy`; return `${c} in Year ${n}`; }
 
-const api = {taxM, hecsDue, grossFromNet, simulate, incomeByYear, minRepay, schoolCost, childYear};
+/* What each choice does (KK 28 Dec 2026). A choice is either part of the plan (on unless switched off) or something to try (off until
+   switched on). `state` holds only what was switched by hand: {id: true/false}. */
+function choices(p){
+  const s = p.school || {}, c = p.child || "Child", b = (p.people || {}).b || "Person B", $ = n => "$" + Math.round(n).toLocaleString("en-AU"), L = [];
+  if (p.carCost > 0) L.push({id: "car", plan: true, name: `Replacing the car in ${p.carYear}, ${$(p.carCost)}`, off: q => Object.assign({}, q, {carCost: 0})});
+  if (s.end && s.switchYear <= s.end) L.push({id: "school", plan: true, name: `${c} moving to the dearer school in ${s.switchYear}`, off: q => Object.assign({}, q, {school: Object.assign({}, q.school, {switchYear: s.end + 1})})});
+  if (p.oneoff > 0) L.push({id: "oneoff", plan: true, name: `Extraordinary spending, ${$(p.oneoff)} a year`, off: q => Object.assign({}, q, {oneoff: q.oneoff - p.oneoff})});
+  if (p.share > 0) L.push({id: "share", plan: true, name: `Putting ${p.share}% of spare cash into the loan`, off: q => Object.assign({}, q, {share: 0})});
+  if (p.lump > 0) L.push({id: "lump", plan: true, name: `Lump sum of ${$(p.lump)} each July`, off: q => Object.assign({}, q, {lump: 0})});
+  L.push({id: "trip", name: "A $10,000 holiday every year", on: q => Object.assign({}, q, {oneoff: (q.oneoff || 0) + 10000})},
+    {id: "personal", name: "$250 a month less personal money, each", on: q => Object.assign({}, q, {personal: q.personal - 250})},
+    {id: "joint", name: "$500 a month less joint spending", on: q => Object.assign({}, q, {expenses: q.expenses - 500})},
+    {id: "rate", name: "Interest rate 1% higher", on: q => Object.assign({}, q, {rate: q.rate + 1})});
+  if (p.bStart) L.push({id: "later", name: `${b} starting work a year later`, on: q => Object.assign({}, q, {bStart: q.bStart + 1})});
+  return L;
+}
+const isOn = (c, state) => c.id in (state || {}) ? !!state[c.id] : !!c.plan;
+function applyChoices(p, state, list){ return (list || choices(p)).reduce((q, c) => isOn(c, state) ? (c.on ? c.on(q) : q) : (c.off ? c.off(q) : q), p); }
+/* Cash put aside, less the loan and HECS still owing, at the end of year y. Every dollar in or out counts, so choices compare fairly even when
+   one is paid from savings and never touches the loan. Savings earn nothing here. */
+function position(sim, p, y){
+  let cash = 0, last = null;
+  for (const r of sim.all){ if (r.y > y) break; last = r;
+    cash += r.free + sim.minP - (r.pay - Math.min(r.top || 0, r.pay)) - (r.carHit ? p.carCost - (r.paid ? 0 : r.car) : 0); }
+  return last ? cash - last.bal - last.hecs : 0;
+}
+/* Each choice against the same plan without it, everything else as switched now. Biggest first.
+   months: later (+) or sooner (-) the loan is gone; null when one side never clears it. worth: better (+) or worse (-) off by the end of year y. */
+function choiceEffects(p, mort, start, bal, state, y){
+  const list = choices(p), run = st => { const q = applyChoices(p, st, list), sim = simulate(q, mort, start, bal); return {n: sim.done ? sim.rows.length : null, int: sim.interest, pos: position(sim, q, y)}; };
+  return list.map(c => { const a = run(Object.assign({}, state, {[c.id]: true})), z = run(Object.assign({}, state, {[c.id]: false}));
+    return {id: c.id, name: c.name, plan: !!c.plan, on: isOn(c, state), months: a.n != null && z.n != null ? a.n - z.n : null, interest: a.n != null && z.n != null ? a.int - z.int : null, worth: a.pos - z.pos};
+  }).sort((a, b) => Math.abs(b.worth) - Math.abs(a.worth));
+}
+/* The dates that matter, in order: [{y, m (0-11, or null for the year only), text, main}] */
+function keyDates(sim, p){
+  const s = p.school || {}, c = p.child || "Child", b = (p.people || {}).b || "Person B", out = [], a0 = sim.all[0], add = (y, m, text, main) => { if (a0 && (y > a0.y || y === a0.y && (m == null || m >= a0.m))) out.push({y, m, text, main: !!main}); };
+  if (p.holdUntil && p.share > 0){ const [y, m] = p.holdUntil.split("-").map(Number); add(y, m - 1, "Spare cash starts going into the loan"); }
+  if (p.bStart) add(p.bStart, null, `${b} starts work`);
+  if (p.carCost > 0) add(p.carYear, null, "Car replaced");
+  if (s.end){ if (s.switchYear <= s.end) add(s.switchYear, null, `${c} moves to the dearer school`); if (s.year0 + 7 <= s.end && s.switchYear !== s.year0 + 7) add(s.year0 + 7, null, `${c} starts high school`); add(s.end, 11, `${c} finishes school`); }
+  const h = sim.all.find((r, i) => i && r.hecs <= 0.5 && sim.all[i - 1].hecs > 0.5); if (h) add(h.y, h.m, "HECS paid off");
+  if (sim.end) add(sim.end.y, sim.end.m, "Home loan gone", true);
+  return out.sort((x, y) => x.y - y.y || (x.m ?? -1) - (y.m ?? -1));
+}
+
+const api = {choices, applyChoices, choiceEffects, keyDates, position, taxM, hecsDue, grossFromNet, simulate, incomeByYear, minRepay, schoolCost, childYear};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatLong = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -109,7 +109,7 @@ function maxBalDate(){ return B.accts.filter(a => a.role !== "loan").map(a => a.
 /* ---------- Overview ---------- */
 function overview(){
   const f = h("div");
-  f.append(asOf());
+  f.append(asOf(), headline());
   const low = B.low, tm = B.thisMonth, pct = tm.forecast ? Math.round(tm.spent / tm.forecast * 100) : 0;
   f.append(h("div", {class: "tiles"},
     tile("Cash now", money(B.cashNow), `Everyday accounts and cards, ${dfmt(maxBalDate())}`),
@@ -710,7 +710,7 @@ function scBar(){
 function plans(){
   const v = scCurrent();
   const goals = side === "joint" ? [] : C.goals(D, setting("goals").list, D.me.side);   // private: never on the joint side
-  return h("div", null, asOf(), goals.length ? [h("h2", {class: "sec", id: "goals"}, "My goals"), goalsCard(goals, true)] : null,
+  return h("div", null, asOf(), headline(v), goals.length ? [h("h2", {class: "sec", id: "goals"}, "My goals"), goalsCard(goals, true)] : null,
     side === "mine" && setting("super").fy ? [h("h2", {class: "sec", id: "super"}, "Super"), superSection()] : null, scBar(),
     h("h2", {class: "sec", id: "oneoffs"}, "One-off spending, next 12 months"), oneOffs(v),
     h("h2", {class: "sec", id: "loan"}, "Home loan"), loanSection(v),
@@ -855,7 +855,9 @@ function loanChart(bal, rate, pay, extra){
 function longtermSection(v){
   const base = setting("longterm"), M = setting("mortgage");
   if (!base.bGross) return h("div", {class: "card"}, "The long-term settings have not been set up yet.");
-  const p = Object.assign({}, v.lt); p.rate = p.rate || M.rate;
+  const p0 = Object.assign({}, v.lt); p0.rate = p0.rate || M.rate;
+  if (ltTryFor !== scId){ ltTry = {}; ltTryFor = scId; }
+  const p = L.applyChoices(p0, ltTry);   // what the results show; the sliders keep showing the saved plan
   const loan = (D.accounts || []).find(a => a.role === "loan"), bal = Math.abs(+(loan && loan.bal) || 0);
   const A = (p.people || {}).a || "Person A", Bn = (p.people || {}).b || "Person B", biz = p.bizName || "Business";
   const start = B.W.cur;
@@ -864,28 +866,30 @@ function longtermSection(v){
   const months = r => r && r.end ? r.rows.length : Infinity;
   const set = (k, x) => scEditSet({lt: {[k]: x}});   // goes into the open scenario; Save keeps it
   const rail = h("div", {class: "card rail"}, h("h2", null, "Choices"),
-    slider("Share of spare cash to the loan (from July)", p.share, 0, 100, 5, v => v + "%", v => set("share", v)),
-    slider("Personal money, each, a month", p.personal, 1000, 6000, 50, money, v => set("personal", v)),
-    slider("Joint expenses a month", p.expenses, 6000, 16000, 50, money, v => set("expenses", v), "The workbook's monthly joint expenses total; the mortgage and school lines inside it are taken out so nothing counts twice."),
-    slider("Extraordinary spending a year", p.oneoff, 0, 60000, 1000, money, v => set("oneoff", v), "Trips, vet bills, repairs: anything outside the monthly lines."),
-    slider("Lump sum to the loan each July", p.lump, 0, 100000, 1000, money, v => set("lump", v)),
-    slider(`${Bn} starts earning`, p.bStart, 2027, 2032, 1, v => String(v), v => set("bStart", v)),
-    slider("Overtime and penalties on training salaries", p.bLoad, 0, 40, 5, v => v + "%", v => set("bLoad", v)),
+    slider("Share of spare cash to the loan (from July)", p0.share, 0, 100, 5, v => v + "%", v => set("share", v)),
+    slider("Personal money, each, a month", p0.personal, 1000, 6000, 50, money, v => set("personal", v)),
+    slider("Joint expenses a month", p0.expenses, 6000, 16000, 50, money, v => set("expenses", v), "The workbook's monthly joint expenses total; the mortgage and school lines inside it are taken out so nothing counts twice."),
+    slider("Extraordinary spending a year", p0.oneoff, 0, 60000, 1000, money, v => set("oneoff", v), "Trips, vet bills, repairs: anything outside the monthly lines."),
+    slider("Lump sum to the loan each July", p0.lump, 0, 100000, 1000, money, v => set("lump", v)),
+    slider(`${Bn} starts earning`, p0.bStart, 2027, 2032, 1, v => String(v), v => set("bStart", v)),
+    slider("Overtime and penalties on training salaries", p0.bLoad, 0, 40, 5, v => v + "%", v => set("bLoad", v)),
     h("div", {class: "ctl"}, h("label", null, `Who the ${biz} income goes to`),
-      h("select", {onchange: e => set("split", e.target.value)}, ...[["best", "Lowest tax each year"], ["b", "All to " + Bn], ["a", "All to " + A], ["custom", "A chosen split"]].map(([k, v]) => h("option", {value: k, selected: p.split === k}, v))),
+      h("select", {onchange: e => set("split", e.target.value)}, ...[["best", "Lowest tax each year"], ["b", "All to " + Bn], ["a", "All to " + A], ["custom", "A chosen split"]].map(([k, v]) => h("option", {value: k, selected: p0.split === k}, v))),
       h("div", {class: "note"}, "Whether income can be directed this way is a question for the accountant.")),
-    p.split === "custom" ? slider(`Share to ${Bn}`, p.bShare, 0, 100, 5, v => v + "%", v => set("bShare", v)) : null,
-    slider(`${p.child || "Child"} moves to the dearer school in`, (p.school || {}).switchYear, (p.school || {}).year0 + 1, (p.school || {}).year0 + 7, 1, v => `${v} (Year ${v - (p.school || {}).year0})`, x => set("school", Object.assign({}, p.school, {switchYear: x}))),
-    slider("Car replacement year (far left = none)", p.carCost > 0 ? p.carYear : 2026, 2026, 2036, 1, v => v === 2026 ? "None" : String(v), x => { if (x === 2026) set("carCost", 0); else scEditSet({lt: {carCost: p.carCost || 60000, carYear: x}}); }),
-    slider("Car cost", p.carCost, 0, 120000, 5000, money, v => set("carCost", v)),
+    p0.split === "custom" ? slider(`Share to ${Bn}`, p0.bShare, 0, 100, 5, v => v + "%", v => set("bShare", v)) : null,
+    slider(`${p0.child || "Child"} moves to the dearer school in`, (p0.school || {}).switchYear, (p0.school || {}).year0 + 1, (p0.school || {}).year0 + 7, 1, v => `${v} (Year ${v - (p0.school || {}).year0})`, x => set("school", Object.assign({}, p0.school, {switchYear: x}))),
+    slider("Car replacement year (far left = none)", p0.carCost > 0 ? p0.carYear : 2026, 2026, 2036, 1, v => v === 2026 ? "None" : String(v), x => { if (x === 2026) set("carCost", 0); else scEditSet({lt: {carCost: p0.carCost || 60000, carYear: x}}); }),
+    slider("Car cost", p0.carCost, 0, 120000, 5000, money, v => set("carCost", v)),
     h("details", null, h("summary", null, "Starting figures"),
-      numRow(`${A}'s take-home a month`, p.aTakeHome, v => set("aTakeHome", v)), numRow(`${biz} income a month (before tax)`, p.biz, v => set("biz", v)),
-      numRow("Joint loan repayment today", p.fixedJoint, v => set("fixedJoint", v)), numRow(`${A}'s own top-up a month`, p.top, v => set("top", v)),
-      numRow("HECS owing now", p.hecs, v => set("hecs", v)), numRow("HECS added each study year", p.hecsNew, v => set("hecsNew", v))),
+      numRow(`${A}'s take-home a month`, p0.aTakeHome, v => set("aTakeHome", v)), numRow(`${biz} income a month (before tax)`, p0.biz, v => set("biz", v)),
+      numRow("Joint loan repayment today", p0.fixedJoint, v => set("fixedJoint", v)), numRow(`${A}'s own top-up a month`, p0.top, v => set("top", v)),
+      numRow("HECS owing now", p0.hecs, v => set("hecs", v)), numRow("HECS added each study year", p0.hecsNew, v => set("hecsNew", v))),
     h("p", {class: "muted", style: "font-size:12px"}, `Base Case last changed by ${base._by || "—"}${base._at ? " on " + dfmt(base._at) : ""}.`));
   if (!scEdit) rail.querySelectorAll("input,select").forEach(x => { x.disabled = true; x.title = "Press Edit to change"; });
   const first = sc.all[0] || {};
   const res = h("div");
+  const tried = Object.keys(ltTry).length;
+  if (tried) res.append(h("div", {class: "banner", id: "trying"}, `Trying ${tried} change${tried === 1 ? "" : "s"}. Nothing is saved.`, h("button", {class: "btn", onclick: () => { ltTry = {}; render(); }}, "Back to the plan")));
   res.append(h("p", {class: "muted", style: "font-size:13px"}, `From ${C.mLabel(start)}, loan balance ${money(bal)} (${dfmt(loan && loan.balDate)}), rate ${p.rate}%. Today's dollars: no inflation or pay rises. Tax: resident rates from 1 July 2026, Medicare, 2025-26 HECS; accountant to confirm. Repayments stay as they are until ${p.holdUntil ? mLong(p.holdUntil) : "now"}.`));
   res.append(h("div", {class: "tiles"},
     tile("Loan gone", when(sc), sc.end ? `${Math.floor(months(sc) / 12)} years ${months(sc) % 12} months` : ""),
@@ -894,10 +898,46 @@ function longtermSection(v){
     tile("Spare cash this month", money(first.free + 0), "After costs, personal money and the minimum repayment", first.free < 0)));
   res.append(h("div", {class: "card chart"}, h("h2", null, "Loan balance, year by year"), ltChart(sc, mn, pace, p, bal),
     h("div", {class: "legend"}, h("span", null, h("i", {style: "background:var(--accent)"}), "These choices"), h("span", null, h("i", {style: "background:var(--plan)"}), "Today's pace"), h("span", null, h("i", {style: "background:var(--bal);opacity:.6"}), "Minimum only"), h("span", null, "● Workbook plan"))));
+  res.append(datesCard(sc, p), choicesCard(p0, M, start, bal));
   res.append(splitBox(first, p, A, Bn));
   res.append(incomeTables(sc, p, A, Bn, biz));
   return h("div", {class: "lt"}, rail, res);
 }
+/* Which choices matter most (KK 28 Dec 2026). The switches only try things out on this page; saving a change is still Edit and the sliders. */
+let ltTry = {}, ltTryFor = null;
+function choicesCard(p, M, start, bal){
+  const y = (p.school || {}).end || +start.slice(0, 4) + 12, list = L.choiceEffects(p, M, start, bal, ltTry, y);
+  const mon = n => n == null ? "—" : !n ? "No change" : `${Math.abs(n)} month${Math.abs(n) === 1 ? "" : "s"} ${n > 0 ? "later" : "sooner"}`;
+  const signed = (v, up, down) => v == null ? "—" : Math.abs(v) < 50 ? "No change" : `${money(Math.round(Math.abs(v) / 100) * 100)} ${v > 0 ? up : down}`;
+  const row = c => h("tr", null,
+    h("td", null, h("button", {class: "switch", role: "switch", "aria-checked": String(c.on), "aria-label": c.name, onclick: () => { const st = Object.assign({}, ltTry); if (c.on === c.plan) st[c.id] = !c.on; else delete st[c.id]; ltTry = st; render(); }})),
+    h("td", null, c.name), h("td", {class: "num" + (c.worth < -50 ? " neg" : "")}, signed(c.worth, "better", "worse")), h("td", {class: "num"}, mon(c.months)), h("td", {class: "num hide-sm"}, signed(c.interest, "more", "less")));
+  const part = (title, rows) => rows.length ? [h("tr", null, h("th", {colspan: 5, scope: "rowgroup"}, title)), ...rows.map(row)] : [];
+  return h("div", {class: "card", id: "choices"}, h("h2", null, "What each choice costs"),
+    h("p", {class: "muted", style: "font-size:13px"}, "Each one compared with the same plan without it, biggest first. Flick a switch to see it in the figures and chart above."),
+    h("div", {class: "tbl-scroll"}, h("table", null, h("thead", null, h("tr", null, h("th", null, "On"), h("th", null, "Choice"), h("th", {class: "num"}, `By end of ${y}`), h("th", {class: "num"}, "Loan gone"), h("th", {class: "num hide-sm"}, "Interest"))),
+      h("tbody", null, ...part("In the plan", list.filter(c => c.plan)), ...part("Things to try", list.filter(c => !c.plan))))),
+    h("p", {class: "muted", style: "font-size:12px"}, `“By end of ${y}” is the difference in cash put aside, less the loan and HECS still owing. Savings are assumed to earn no interest.`));
+}
+function datesCard(sc, p){
+  return h("div", {class: "card", id: "keydates"}, h("h2", null, "Key dates"),
+    h("ol", {class: "dates"}, ...L.keyDates(sc, p).map(e => h("li", {class: e.main ? "main" : null}, h("b", null, e.m == null ? String(e.y) : `${MS[e.m]} ${e.y}`), h("span", null, e.text)))));
+}
+/* The answer in a sentence or two, at the top of Overview and Plans (KK 28 Dec 2026). */
+function headline(v){
+  const b = v ? C.build(Object.assign({}, D, {plans: (D.plans || []).map(x => Object.assign({}, x, {on: planOn(x, v)}))}), side) : B, low = b.low;
+  const first = b.bal.find(x => x.m >= b.W.cur && x.end < 0), out = [];
+  out.push(first ? h("span", null, "Cash first falls below zero in ", h("b", null, mLong(first.m)), first.m !== low.m ? `, and is lowest in ${mLong(low.m)} at ` : ", at ", h("b", null, money(low.amount)), ".")
+    : h("span", null, "Cash stays above zero for the next 12 months. It is lowest in ", h("b", null, mLong(low.m)), ", at ", h("b", null, money(low.amount)), "."));
+  const lt = (v || scBase()).lt, M = setting("mortgage"), loan = (D.accounts || []).find(a => a.role === "loan");
+  if (side !== "mine" && loan && lt.bGross){
+    const p = Object.assign({}, lt, {rate: lt.rate || M.rate}), bal = Math.abs(+loan.bal || 0), run = mode => L.simulate(p, M, b.W.cur, bal, mode), sc = run("scenario"), pace = run("pace");
+    const at = r => r.end ? `${MS[r.end.m]} ${r.end.y}` : "after 40 years";
+    out.push(h("span", null, " The home loan is gone in ", h("b", null, at(sc)), ` on the long-term plan, or ${at(pace)} at today's repayments.`));
+  }
+  return h("p", {class: "headline"}, ...out);
+}
+const scBase = () => ({lt: setting("longterm")});
 function slider(label, v, min, max, step, fmt, onSet, note){
   const val = h("b", null, fmt(v));
   const r = h("input", {type: "range", min, max, step, value: v, "aria-label": label});
@@ -933,7 +973,7 @@ function splitBox(r, p, A, Bn){
     h("div", {class: "bar", role: "img", "aria-label": "Monthly split"}, ...parts.map(([k, v, c]) => h("span", {title: `${k}: ${money(v)}`, style: `width:${Math.max(v, 0) / tot * 100}%;background:${c}`}))),
     h("table", null, h("tbody", null, ...parts.map(([k, v, c]) => h("tr", null, h("td", null, h("i", {style: `display:inline-block;width:10px;height:10px;background:${c};margin-right:8px`}), k), h("td", {class: "num"}, money(v)))),
       r.short ? h("tr", null, h("td", {class: "neg"}, "Short this month"), h("td", {class: "num neg"}, money(r.short))) : null)),
-    h("p", {class: "muted", style: "font-size:12px"}, `${A}'s own top-up of ${money(r.top)} comes from personal money, so it is counted in repayments but not in this bar.`));
+    !r.top ? null : h("p", {class: "muted", style: "font-size:12px"}, `${A}'s own top-up of ${money(r.top)} comes from personal money, so it is counted in repayments but not in this bar.`));
 }
 function incomeTables(sc, p, A, Bn, biz){
   const y0 = sc.all[0] ? sc.all[0].y : 2027, rows = L.incomeByYear(sc, p, Math.max(y0, 2027), Math.max(y0, 2027) + 11);
