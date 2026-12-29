@@ -390,6 +390,12 @@ function monthRows(a){
   for (const e of a.ev){ const r = by.get(new Date(e.t).toISOString().slice(0, 7)); if (r) r[e.amt > 0 ? "in" : "out"] += Math.abs(e.amt); }
   return [...by.values()];
 }
+/* What makes up each month (KK 29 Dec 2026): one row a forecast or transfer, its amount in every month, biggest first. */
+function monthLines(a){
+  const by = new Map(), ms = [...new Set(a.series.map(x => x[0].slice(0, 7)))], at = new Map(ms.map((m, i) => [m, i]));
+  for (const e of a.ev){ const i = at.get(new Date(e.t).toISOString().slice(0, 7)); if (i == null) continue; const dir = e.amt > 0 ? "in" : "out", k = dir + "|" + (e.line ?? e.what); if (!by.has(k)) by.set(k, {dir, line: e.line, what: e.what, v: ms.map(() => 0), sum: 0}); const r = by.get(k); r.v[i] += Math.abs(e.amt); r.sum += Math.abs(e.amt); }
+  return [...by.values()].sort((x, y) => y.sum - x.sum);
+}
 const dim = m => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).getUTCDate(); };
 /* The account the weekly money sits in: one pay in, a set amount out every week. Some gaps between pays hold five weeks, so it can run short.
    Pay lands on a set day, or the Friday before when that is a weekend. Returns one row a pay gap with the top-up that keeps it from going below zero. */
@@ -422,6 +428,6 @@ function nextPays(tree, timing, today){
     return {id: r.id, name: r.name, date: iso(on), total: root.total, groups: [...groups.values()].sort((a, b) => a.weekly - b.weekly || (a.dates[0] < b.dates[0] ? -1 : 1))}; }).sort((a, b) => a.date < b.date ? -1 : 1);
 }
 
-const api = {nextPays, dowCount, flow, periods, paysFor, accountsAhead, accountsTogether, moveRows, monthRows, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
+const api = {nextPays, dowCount, flow, periods, paysFor, accountsAhead, accountsTogether, moveRows, monthRows, monthLines, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);

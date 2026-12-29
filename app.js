@@ -575,9 +575,13 @@ function aheadBars(a, days){
   return g;
 }
 function aheadMonths(a, days){
-  const red = v => "num" + (v <= -1 && a.role !== "card" ? " neg" : "");
-  return h("div", {style: "margin-top:16px"}, h("h3", null, "Month by Month"), h("div", {class: "tbl-scroll"}, h("table", {class: "bymonth"}, h("thead", null, h("tr", null, h("th", null, "Month"), h("th", {class: "num"}, "Money In"), h("th", {class: "num"}, "Money Out"), h("th", {class: "num"}, "Lowest"), h("th", {class: "num wide"}, "On"), h("th", {class: "num"}, "Closing"))),
-    h("tbody", null, C.monthRows(a).map(r => h("tr", null, h("td", null, h("a", {href: location.hash, title: "Show the days", onclick: ev => { ev.preventDefault(); days(r.m); }}, C.mLabel(r.m))), h("td", {class: "num"}, money(r.in)), h("td", {class: "num"}, money(r.out)), h("td", {class: red(r.low)}, money(r.low)), h("td", {class: "num wide"}, dfmt(r.lowOn)), h("td", {class: red(r.end)}, money(r.end))))))));
+  const M = C.monthRows(a), L = C.monthLines(a), red = v => "num" + (v <= -1 && a.role !== "card" ? " neg" : ""), some = v => v >= 0.5 ? money(v) : "";
+  const part = (dir, name) => [h("tr", {class: "total"}, h("td", null, name), M.map(r => h("td", {class: "num"}, money(r[dir])))),
+    L.filter(l => l.dir === dir).map(l => h("tr", null, h("td", {class: "sub", title: l.what}, lineLink(l.line, l.what)), l.v.map(v => h("td", {class: "num"}, some(v)))))].flat();
+  return h("div", {style: "margin-top:16px"}, h("h3", null, "Month by Month"), h("div", {class: "tbl-scroll"}, h("table", {class: "bymonth"}, h("thead", null, h("tr", null, h("th", null, ""), M.map(r => h("th", {class: "num"}, h("a", {href: location.hash, title: "Show the days", onclick: ev => { ev.preventDefault(); days(r.m); }}, C.mLabel(r.m)))))),
+    h("tbody", null, part("in", "Money In"), part("out", "Money Out"),
+      h("tr", {class: "total"}, h("td", null, "Closing Balance"), M.map(r => h("td", {class: red(r.end)}, money(r.end)))),
+      h("tr", null, h("td", null, "Lowest Balance"), M.map(r => h("td", {class: red(r.low), title: `On ${dfmt(r.lowOn)}`}, money(r.low))))))));
 }
 /* A click on the chart takes the list below it to that date, or the closest one that has something on it (KK 29 Dec 2026). */
 function jumpTo(d, onward){   // onward: never land on an earlier date, so a month opens on its own first day
