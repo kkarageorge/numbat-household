@@ -183,6 +183,6 @@ t("this year: to date, one month, the full year and years without a forecast", (
   assert.deepEqual(r(food("2027-02")), {actual: 350, forecast: 310, end: 350}); assert.deepEqual(r(food("2027-03")), {actual: 100, forecast: 150, end: 310}); assert.deepEqual(r(food("2027-06")), {actual: 310, forecast: 310, end: 310}); assert.deepEqual(r(food("year")), {actual: 3750, forecast: 3720, end: 3750});
   assert.deepEqual(r(C.yearSum(Y, pick(3), "ytd")), {actual: 0, forecast: 0, end: 400});   // the March bill isn't paid yet: no saving, still expected
   assert.equal(pick(6).length, 0); assert.equal(pick(4)[0].moved, true); assert.equal(C.yearView(Q, "all", 2027).lines.filter(l => l.id > 3).length, 0); assert.equal(C.yearView(Q, "mine", 2027).lines[0].moved, false);
-  assert.equal(Y.hasForecast, true); assert.deepEqual(Y.years, [2026, 2027]); const P = C.yearView(Q, "joint", 2026); assert.equal(P.hasForecast, false); assert.deepEqual(C.yearSum(P, P.lines, "year").actual, 30);
+  assert.equal(Y.hasForecast, true); assert.deepEqual(Y.years, [2026, 2027]); Q.lines.push({id: 7, owner: "joint", dir: "out", grp: "Old", name: "Closed", inCash: true}); Q.budget.push([7, "2026-08-01", 40, "decided"]); const P = C.yearView(Q, "joint", 2026); assert.ok(!P.lines.some(l => l.id === 7)); assert.equal(P.hasForecast, false); assert.deepEqual(C.yearSum(P, P.lines, "year").actual, 30);
 });
 console.log(`\n${n} passed`);

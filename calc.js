@@ -206,7 +206,8 @@ function yearView(D, side, year){
     if (act.some(Boolean) || fc.some(Boolean)) lines.push({id: l.id, name: l.name, code: l.code, owner: l.owner, dir: l.dir, grp: l.grp, moved: !!l.transfer && !l.counts, steady, act, fc, now, exp: rows.map(r => r.outlook)});
   }
   const spend = lines.filter(l => l.dir === "out" && !l.moved), hasForecast = months.every((_, i) => spend.some(l => l.fc[i] > 0));
-  return {year: y, cur, months, at: months.indexOf(cur), lines, hasForecast, years: yearsShown(D, cur)};
+  const kept = lines.filter(l => [...l.act, ...l.exp, ...(hasForecast ? l.fc : [])].some(v => Math.abs(v) >= 0.5));   // accounts since closed, with nothing in this year, stay off the page
+  return {year: y, cur, months, at: months.indexOf(cur), lines: kept, hasForecast, years: yearsShown(D, cur)};
 }
 /* The years worth opening: from the first with more than one month of payments, to the last with a forecast for all twelve. */
 function yearsShown(D, cur){
