@@ -43,9 +43,9 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   const rat = await pg.evaluate(() => window.__calls.filter(c => c[0] === "hh_save" && "rat" in c[1].p).map(c => c[1].p.rat));
   console.log("rationale saved as:", JSON.stringify(rat));
   { const bad = m => { fails++; console.log("MONTHS:", m); }, trs = () => pg.locator(".detail table").first().locator("tbody tr").allTextContents();
-    const r0 = await trs(); if (r0.length !== 15 || !/^▸ \w+ \d+ – /.test(r0[0]) || !/^Next 12 months/.test(r0[14])) bad(JSON.stringify(r0));
+    const r0 = await trs(); if (r0.length !== 15 || !/^▸ \w+ \d+ – /.test(r0[0]) || !/^Next 12 Months/.test(r0[14])) bad(JSON.stringify(r0));
     if (r0.some(x => /FY\d/.test(x))) bad("financial years still showing");
-    const tile = await pg.locator(".detail .tile:has-text('Next 12 months') .val").textContent(), tot = await pg.locator(".detail tr.tot td").nth(1).textContent(), side = await pg.locator(".list button.ln[aria-current=true] .num").textContent();
+    const tile = await pg.locator(".detail .tile:has-text('Next 12 Months') .val").textContent(), tot = await pg.locator(".detail tr.tot td").nth(1).textContent(), side = await pg.locator(".list button.ln[aria-current=true] .num").textContent();
     if (tile !== tot || tile !== side) bad(`tile ${tile}, total ${tot} and list ${side} differ`);
     await pg.click(".foldrow"); if ((await trs()).length !== 21) bad("earlier months did not open"); await pg.click(".foldrow"); console.log("months: 12 ahead open, earlier folded, totals agree"); }
   { const bad = m => { fails++; console.log("CHECKS:", m); }, box = k => pg.locator(`.check:has([data-check=${k}])`), mark = () => pg.evaluate(() => [...document.querySelectorAll(".list button.ln[aria-current=true] .ci")].map(e => e.className.replace("ci", "").trim() || "no").join());
@@ -59,7 +59,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     await pg.click(".modes button:has-text('Actuals')"); if (await cur() !== await tile("Last 12 months") || !/^last 12 months/.test(await sub())) bad("list does not show the last 12 months");
     await pg.screenshot({path: `${out}/actuals.png`});
     await pg.reload(); await pg.waitForSelector(".list .modes"); if (!/^last 12 months/.test(await sub())) bad("choice not remembered");
-    await pg.click(".modes button:has-text('Forecast')"); if (await cur() !== await tile("Next 12 months")) bad("list does not go back to the forecast"); else console.log("actuals: switch works both ways and is remembered"); }
+    await pg.click(".modes button:has-text('Forecast')"); if (await cur() !== await tile("Next 12 Months")) bad("list does not go back to the forecast"); else console.log("actuals: switch works both ways and is remembered"); }
   { const bad = m => { fails++; console.log("TRANSFERS:", m); }; await pg.goto("http://localhost:8765/?who=kk#transfers"); await pg.waitForSelector(".org"); const org = () => pg.innerText(".org"), sd = async b => { await pg.locator("#sides button", {hasText: b}).first().click(); await pg.waitForTimeout(100); };
     await sd("All"); if (!/Secret weekly/.test(await org()) || !/\$19,000/.test(await org())) bad("All: " + await org()); if (await pg.evaluate(() => { const o = document.querySelector(".org"); return o.scrollWidth - o.clientWidth; }) > 1) bad("chart too wide");
     await pg.screenshot({path: `${out}/transfers.png`, fullPage: true}); await sd("Joint"); if (/Secret/.test(await pg.innerText("main"))) bad("private accounts on Joint"); await sd("Mine"); if (!/^My share of pay/.test(await org()) || /Business/.test(await org())) bad("Mine: " + await org());
