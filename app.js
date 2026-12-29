@@ -624,16 +624,16 @@ function transfers(){
   // What to move at the next pays, and beside it the weekly ones, which stay the same (KK 29 Dec 2026). What the bank takes by itself is a payment, so it is left out.
   const onDay = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-AU", {weekday: "short", day: "numeric", month: "short", timeZone: "UTC"}).replace(",", "");
   const next = C.nextPays(tree, plan.timing, D.today).map(p => ({...p, groups: p.groups.map(g => ({...g, rows: g.rows.filter(r => !r.auto && (side !== "mine" || r.mine))})).filter(g => g.rows.length)})).filter(p => p.groups.length);
-  // One matrix, in the house Power BI style (KK 29 Dec 2026): an account to a row, a pay to a column, and the weekly amount in its own columns. Names on the left, amounts on the right.
-  const heads = next.filter(p => p.groups.some(g => !g.weekly)), zoneOf = new Map(), into = new Map();
-  tops.forEach(function mark(n, z){ zoneOf.set(n.name, typeof z === "string" ? z : n.zone); n.kids.forEach(k => mark(k, zoneOf.get(n.name))); });
-  next.forEach(p => p.groups.forEach(g => g.rows.forEach(r => { const x = into.get(r.to) || {to: r.to, from: r.from || "Pay", pay: {}, week: 0, day: "", zone: zoneOf.get(r.to)}; into.set(r.to, x);
-    if (g.weekly){ x.week += r.amt; x.day = g.times ? `${g.times} ${DAYS[new Date(g.dates[0] + "T00:00:00Z").getUTCDay()]}s from ${onDay(g.dates[0]).split(" ").slice(1).join(" ")}` : DAYS[g.day] + "s"; } else x.pay[p.id] = (x.pay[p.id] || 0) + r.amt; })));
-  const acts = [...into.values()].sort((a, b) => a.to.localeCompare(b.to, "en", {numeric: true})), weekly = acts.some(x => x.week);
-  const line = x => h("tr", null, h("th", {scope: "row"}, x.to, h("span", {class: "nsub"}, `From ${x.from}${x.day ? ", " + x.day : ""}`)), h("td", {class: "nw"}, x.from), heads.map(p => h("td", {class: "num"}, x.pay[p.id] ? money(x.pay[p.id]) : "")), weekly ? [h("td", {class: "num wk"}, x.week ? money(x.week) : ""), h("td", {class: "nw"}, x.day)] : null);
-  if (acts.length) box.append(h("div", {class: "card"}, h("h2", null, "Transfers to Make"), h("table", {class: "mx"},
-    h("thead", null, h("tr", null, h("th", {scope: "col"}, "Transfer To"), h("th", {scope: "col", class: "nw"}, "From"), heads.map(p => h("th", {scope: "col", class: "num"}, p.name, h("span", null, `Est. ${onDay(p.date)}`))), weekly ? [h("th", {scope: "col", class: "num wk"}, "Every Week", h("span", null, "Fixed")), h("th", {scope: "col", class: "nw"}, "Day")] : null)),
-    zones.length ? zones.map(z => h("tbody", null, h("tr", {class: "zone-row"}, h("th", {colspan: 1 + heads.length + (weekly ? 1 : 0), scope: "rowgroup"}, z), h("td", {class: "nw", colspan: weekly ? 2 : 1})), acts.filter(x => x.zone === z).map(line))) : h("tbody", null, acts.map(line)))));
+  // Three small matrices side by side, in the house Power BI style: one for each pay and one for the weekly moves (KK chose this layout 29 Dec 2026). Joint and Individual bands match the shaded areas of the chart.
+  const zoneOf = new Map(); tops.forEach(function mark(n, z){ zoneOf.set(n.name, typeof z === "string" ? z : n.zone); n.kids.forEach(k => mark(k, zoneOf.get(n.name))); });
+  const dayOf = g => g.times ? `${DAYS[new Date(g.dates[0] + "T00:00:00Z").getUTCDay()].slice(0, 3)}, ${g.times} times` : DAYS[g.day].slice(0, 3);
+  const matrix = (name, when, rows, weekly) => { if (!rows.length) return null; rows.sort((a, b) => a.to.localeCompare(b.to, "en", {numeric: true}));
+    const line = r => h("tr", null, h("th", {scope: "row"}, r.to, r.from ? h("span", null, "from " + r.from) : null), weekly ? h("td", null, r.day) : null, h("td", {class: "num"}, money(r.amt)));
+    return h("section", null, h("div", {class: "mxt"}, h("h3", null, name), h("span", null, when)), h("table", {class: "mx"}, h("thead", null, h("tr", null, h("th", {scope: "col"}, "Transfer To"), weekly ? h("th", {scope: "col"}, "Day") : null, h("th", {scope: "col", class: "num"}, "Amount"))),
+      zones.length ? zones.map((z, i) => { const own = rows.filter(r => zoneOf.get(r.to) === z); return own.length ? h("tbody", null, h("tr", {class: "band b" + i}, h("th", {colspan: weekly ? 3 : 2, scope: "rowgroup"}, z)), own.map(line)) : null; }) : h("tbody", null, rows.map(line)))); };
+  if (next.length) box.append(h("div", {class: "card"}, h("h2", null, "Transfers to Make"), h("div", {class: "mxs"},
+    next.map(p => matrix(p.name, `Est. ${onDay(p.date)}`, p.groups.filter(g => !g.weekly).flatMap(g => g.rows))),
+    matrix("Every Week", "Fixed", next.flatMap(p => p.groups.filter(g => g.weekly).flatMap(g => g.rows.map(r => ({...r, day: dayOf(g)})))), true))));
   return box;
 }
 
