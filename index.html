@@ -173,9 +173,11 @@ h2.sec{font-size:18px;margin:28px 0 10px}
 .check>.btn:hover{background:var(--cell)}
 .check .ck{color:var(--ok);font-weight:700}
 .check .how{padding:2px 0 0 2px}
-.check .clear{font-size:12px;min-height:24px;padding:0 6px}
+.check>.btn{position:relative;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.check>.btn::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--late);transform:scaleX(0);transform-origin:left}
+.check>.btn.holding::after{transform:scaleX(1);transition:transform .7s linear}
 .check .changed{color:var(--late);font-weight:700}
-@media (max-width:900px){.check .clear,.check>.btn{min-height:40px}}
+@media (max-width:900px){.check>.btn{min-height:40px}}
 .ci{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:4px;border:1px solid var(--line);color:var(--muted);flex:none}
 .ci svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .ci.on{background:var(--ok);border-color:var(--ok);color:var(--on-accent)}

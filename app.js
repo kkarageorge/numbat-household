@@ -214,7 +214,7 @@ const KIND = {decided: "Decided", known: "Bill", run_rate: "Run rate", off: "Off
 /* Moves between Joint and Mine count in no total, except the lines marked "counts": pay that reached this person (KK 27 Dec 2026). */
 const moved = l => l.transfer && !l.counts;
 const lname = l => (l.code ? l.code + " " : "") + l.name;
-/* Three check buttons on every account, in place of Mark reviewed; each press records a new date and a History entry (KK 29 Dec 2026). The names come from the database; a transfer has no forecast, so it has no forecast button. */
+/* Three check buttons on every account, in place of Mark reviewed; each press records a new date and a History entry, and holding a ticked one unverifies it (KK 29 Dec 2026). The names come from the database; a transfer has no forecast, so it has no forecast button. */
 const checkList = l => (setting("checks").list || [["actuals", "Actuals verified"], ["forecast", "Forecast verified"], ["partner", "Agreed together"]]).filter(([k]) => (k !== "forecast" || !moved(l)) && (k !== "partner" || l.owner === "joint"));   // only joint accounts need agreeing (KK 29 Dec 2026)
 const checkOf = (l, k) => (l.checks || {})[k] || {on: false};
 const CHECK_ICON = {actuals: "M7 4h10v16l-2.5-2-2.5 2-2.5-2L7 20zM10 8.5h4M10 12.5h4", forecast: "M5 5v14h14M8.5 14.5l3.5-4 2.5 2.5L19 7.5", partner: "M9 11.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19c0-3.5 2.5-5 5.500-5s5.500 1.500 5.500 5M16 11.500a2.700 2.700 0 1 0-1-5.200M17 14.200c2.300.400 3.700 2 3.700 4.800"};
@@ -228,12 +228,18 @@ function checkMark(l){
   const all = checkList(l), label = all.map(([k, name]) => { const c = checkOf(l, k); return `${name}: ${c.stale ? "forecast changed since" : c.on ? when(c.at) : "not yet"}`; }).join("\n");
   return h("span", {class: "marks", role: "img", title: label, "aria-label": label.replace(/\n/g, ". ")}, ["actuals", "forecast", "partner"].map(k => all.some(x => x[0] === k) ? checkIcon(k, checkOf(l, k)) : h("span", {class: "ci none"})));
 }
+const HOLD_MS = 700;
 function checkBoxes(l){
   return h("div", {class: "checks", role: "group", "aria-label": "Checks"}, checkList(l).map(([k, name]) => { const c = checkOf(l, k);
-    const set = on => e => { e.currentTarget.disabled = true; change("check", {line: l.id, kind: k, on}); };
+    let timer = 0, b;
+    const set = on => { b.disabled = true; change("check", {line: l.id, kind: k, on}); };   // a disabled button also swallows the click that follows a hold
+    const stop = () => { clearTimeout(timer); b.classList.remove("holding"); };
+    const hold = c.on ? {onpointerdown: e => { if (e.button) return; stop(); b.classList.add("holding"); timer = setTimeout(() => { stop(); if (b.isConnected) set(false); }, HOLD_MS); }, onpointerup: stop, onpointerleave: stop, onpointercancel: stop,
+      oncontextmenu: e => e.preventDefault(), onkeydown: e => { if (e.key === "Delete" || e.key === "Backspace"){ e.preventDefault(); set(false); } }} : {};
+    b = h("button", {type: "button", class: "btn", "data-check": k, title: c.on ? "Press to record a new check today. Hold to unverify (or press Delete)." : "Record this check now", onclick: () => set(true), ...hold}, checkIcon(k, c), h("span", null, name), c.on ? h("span", {class: "ck", "aria-hidden": "true"}, "✓") : null);
     return h("div", {class: "check" + (c.on ? " on" : "")},
-      h("button", {type: "button", class: "btn", "data-check": k, title: c.on ? "Press again to record a new check today" : "Record this check now", onclick: set(true)}, checkIcon(k, c), h("span", null, name), c.on ? h("span", {class: "ck", "aria-hidden": "true"}, "✓") : null),
-      h("div", {class: "how"}, c.on ? `Last ${when(c.at)} by ${c.by}` : c.at ? `Cleared. Last ${when(c.at)} by ${c.by}` : "Not yet", c.on ? h("button", {type: "button", class: "btn quiet clear", "aria-label": "Clear " + name, onclick: set(false)}, "Clear") : null),
+      b,
+      h("div", {class: "how"}, c.on ? `Last ${when(c.at)} by ${c.by}. Hold to unverify` : c.at ? `Unverified. Last ${when(c.at)} by ${c.by}` : "Not yet"),
       c.stale ? h("div", {class: "how changed"}, "Forecast changed since") : null); }));
 }
 function budget(){
