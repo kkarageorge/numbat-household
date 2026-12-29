@@ -517,7 +517,7 @@ function planTree(){
   return hang(setting("transfers").tree || []);
 }
 /* ---------- Accounts (KK 29 Dec 2026): what is in each account, and which one runs short in the next 12 months ---------- */
-let aheadMemo = [];
+let aheadMemo = [], idleOpen = false;
 function ahead(){ if (aheadMemo[0] !== D || aheadMemo[1] !== side) aheadMemo = [D, side, planTree().length ? C.accountsAhead(D, planTree(), setting("transfers").timing, side) : C.accountsAhead(D, [], {}, side)]; return aheadMemo[2]; }
 function accounts(){
   const box = h("div"), list = ahead(), order = {joint: 0}, by = (a, b) => (order[a.owner] ?? 1) - (order[b.owner] ?? 1) || a.label.localeCompare(b.label), bad = list.filter(a => !["ok", "none"].includes(a.state)).sort((a, b) => a.state !== b.state ? (a.state === "short" ? -1 : 1) : (a.first || a.low).d < (b.first || b.low).d ? -1 : 1);
@@ -529,10 +529,12 @@ function accounts(){
   box.append(h("div", {class: "card"}, h("h2", {class: "acth"}, bad.length ? `${bad.length} Account${bad.length === 1 ? " Needs" : "s Need"} Attention` : "No Account Runs Short in the Next 12 Months"),
     bad.length ? h("ul", {class: "acts"}, bad.map(a => h("li", null, h("div", {class: "an"}, h("b", null, a.label), h("span", {class: "neg"}, line(a))), h("div", null, ...act(a))))) : null));
   const sel = list.find(a => String(a.id) === route.q.a) || bad[0] || list.find(a => a.planned), pick = a => go("accounts", {a: String(a.id)});
+  const idle = list.some(a => a.planned) ? list.filter(a => !a.planned) : [], shown = idleOpen ? list : list.filter(a => !idle.includes(a));   // accounts outside the plan stay out of the way (KK 29 Dec 2026)
   box.append(h("div", {class: "card"}, h("h2", null, "Balances"), h("div", {class: "tbl-scroll"}, h("table", {class: "acct"}, h("thead", null, h("tr", null, h("th", null, "Account"), h("th", {class: "num"}, "Now"), h("th", {class: "num"}, "Lowest Ahead"))),
-    h("tbody", null, [...list].sort(by).map(a => h("tr", {class: a === sel ? "cur" : ""}, h("td", null, a.planned ? h("button", {type: "button", class: "lnk", "aria-pressed": String(a === sel), onclick: () => pick(a)}, a.label) : a.label),
+    h("tbody", null, [...shown].sort((a, b) => idle.includes(a) - idle.includes(b) || by(a, b)).map(a => h("tr", {class: a === sel ? "cur" : ""}, h("td", null, a.planned ? h("button", {type: "button", class: "lnk", "aria-pressed": String(a === sel), onclick: () => pick(a)}, a.label) : a.label, a.bank ? h("div", {class: "how"}, a.bank + " at the bank") : null),
       h("td", {class: "num" + (a.bal < 0 && a.role !== "card" && a.role !== "loan" ? " neg" : "")}, money(a.bal), h("div", {class: "how"}, dfmt(a.balDate))),
-      h("td", {class: "num" + (a.state === "short" || a.state === "drift" ? " neg" : "")}, a.planned ? money(a.low.bal) : "", h("div", {class: "how"}, a.planned ? dfmt(a.low.d) : "Not in the plan")))))))));
+      h("td", {class: "num" + (a.state === "short" || a.state === "drift" ? " neg" : "")}, a.planned ? money(a.low.bal) : "", h("div", {class: "how"}, a.planned ? dfmt(a.low.d) : "Not in the plan"))))))),
+    idle.length ? h("button", {type: "button", class: "btn", style: "margin-top:12px", "aria-expanded": String(idleOpen), onclick: () => { idleOpen = !idleOpen; render(); }}, idleOpen ? "Hide accounts not in the plan" : `Show ${idle.length} account${idle.length === 1 ? "" : "s"} not in the plan`) : null));
   if (sel) box.append(h("div", {class: "card chart"}, h("h2", null, `${sel.label}, Next 12 Months`), aheadChart(sel), movesTable(sel)));
   box.append(h("p", {class: "how"}, "Uneven bills are put on the day they were paid last year, or on the 1st if there wasn't one. Everyday spending is spread evenly over the month. Pay is taken on its usual day, or the Friday before a weekend."));
   return box;

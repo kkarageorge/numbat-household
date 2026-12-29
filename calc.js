@@ -314,7 +314,7 @@ function accountsAhead(D, tree, timing, side){
       const inn = n.total - (n.joined ? n.joined.amt : 0), to = n.acct, days = [];
       if (n.wk === true || n.week != null){ const w = n.week ?? (T.on || {})[n.id] ?? wkday; for (let t = at(m + "-01"); iso(t).slice(0, 7) === m; t += day) if (new Date(t).getUTCDay() === w) days.push(t); }
       else if (n.wk){ if (pay >= today) for (let i = 0; i < n.wk; i++) days.push(pay + 7 * (n.wk < 4 ? i + 1 : i) * day); }   // the plan starts with the next pay; a whole month's weeks start on pay day
-      else days.push(pay);
+      else days.push(n.day && pay >= today ? payDate(m, n.day) : pay);   // a card the bank clears on its own due date, after pay day
       const each = n.week != null ? n.total / n.times : n.wk ? n.perWeek : inn, kind = n.wk || n.week != null ? "weekly" : "monthly";
       if (from !== to) for (const t of days){ if (from) put(from, t, -each, n.name, kind); if (to) put(to, t, each, "From " + (fromName || "pay"), kind); }
       n.kids.forEach(k => go(k, to || null, n.name, pay));
@@ -324,6 +324,8 @@ function accountsAhead(D, tree, timing, side){
   // what each account pays for
   const X = index(D), W = windowMonths(D.today, 0, 12), all = [], walk = ns => ns.forEach(n => { all.push(n); walk(n.kids || []); }); walk(tree);
   const pays = paysFor(D, tree, months[1], months[12]), payers = new Map();
+  // An account goes by its name in the plan (KK 29 Dec 2026); the bank's own name is kept beside it.
+  const called = new Set(); for (const n of all){ const a = acc.get(n.acct); if (a && n.name && !called.has(a.id)){ called.add(a.id); if (n.name !== a.label){ a.bank = a.label; a.label = n.name; } } }
   for (const n of all) if (n.acct) for (const l of pays.get(n.id) || []){ if (!payers.has(l.id)) payers.set(l.id, {l, ids: []}); const p = payers.get(l.id); if (!p.ids.includes(n.acct)) p.ids.push(n.acct); }
   const lastDay = (id, m) => { const p = addM(m, -12); let best = null; for (const x of D.txns || []) if (x[5] === id && String(x[1]).slice(0, 7) === p && +x[2] < 0 && (!best || +x[2] < best[0])) best = [+x[2], +String(x[1]).slice(8, 10)]; return best ? best[1] : 1; };
   for (const {l, ids} of payers.values()){
