@@ -109,7 +109,7 @@ tr.total td{font-weight:700}
 .tbl-scroll{overflow-x:auto}
 
 /* spending: list beside detail */
-.split{display:grid;grid-template-columns:340px 1fr;gap:16px;align-items:start}
+.split{display:grid;grid-template-columns:384px 1fr;gap:16px;align-items:start}
 .split>*{min-width:0}
 .list{position:sticky;top:calc(var(--hdr) + 12px);max-height:calc(100vh - var(--hdr) - 24px);overflow-y:auto;overscroll-behavior:contain;padding:8px}
 .list .modes{margin-bottom:8px}.list .modes button{flex:1}
@@ -125,10 +125,8 @@ tr.total td{font-weight:700}
 .list button.ln{display:flex;justify-content:space-between;gap:8px;width:100%;border:0;background:none;font:inherit;font-size:14px;color:var(--muted);padding:6px 10px 6px 25px;border-radius:4px;cursor:pointer;text-align:left;border-left:3px solid transparent}
 .list button.ln:hover{background:var(--cell)}
 .list button.ln[aria-current="true"]{background:var(--wash);border-left-color:var(--accent);color:var(--fg);font-weight:700}
-.list .todo{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--muted);margin-left:6px;vertical-align:middle}
 .list .dir .dirnote{font-weight:400;font-size:12px;color:var(--muted)}
 .list .key{font-size:12.5px;color:var(--muted);margin:14px 10px 0}
-.list .key .todo{margin:0 4px 0 0}
 .code{font-weight:400;font-size:.86em;color:var(--muted);font-variant-numeric:tabular-nums;margin-right:7px;white-space:nowrap}
 .list .own{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:0 5px;margin-left:4px}
 /* Line detail scrolls on its own beside the list, and its month heading stays at the top (from the business tool, KK 22-Dec-2026) */
@@ -174,15 +172,21 @@ h2.sec{font-size:18px;margin:28px 0 10px}
 .check>.btn{width:100%;min-height:40px;text-align:left}
 .check>.btn:hover{background:var(--cell)}
 .check.on>.btn{border-color:var(--ok);font-weight:700}
-.check .ck{display:inline-block;width:22px;color:var(--muted)}
-.check.on .ck{color:var(--ok)}
+.check>.btn{display:flex;align-items:center;gap:8px}
+.check .ck{color:var(--ok);margin-left:auto}
 .check .how{padding:2px 4px 0}
 .check .clear{font-size:12px;min-height:28px;padding:0 6px}
 .check .changed{color:var(--late);font-weight:700}
 @media (max-width:900px){.check .clear{min-height:40px}}
-.list .mark{font-size:12px;font-weight:400;color:var(--muted);margin-left:6px;white-space:nowrap}
-.list .mark .todo{margin-left:0}
-.list .mark.full{color:var(--ok);font-weight:700}
+.ci{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:4px;border:1px solid var(--line);color:var(--muted);flex:none}
+.ci svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.ci.on{background:var(--ok);border-color:var(--ok);color:var(--on-accent)}
+.ci.stale{border:1.5px dashed var(--late);color:var(--late)}
+.ci.none{border-color:transparent}
+.marks{display:inline-flex;gap:3px;flex:none;align-self:center;margin-left:auto}
+.list button.ln .num{min-width:64px}
+.list .key .kr{display:flex;flex-wrap:wrap;gap:4px 12px;margin-bottom:6px}
+.list .key .kr span{display:inline-flex;align-items:center;gap:5px}.list .key .kr .ci{gap:0}
 /* line detail: one strip of figures, months beside the reasons */
 .detail .tiles{gap:0;margin:12px 0 16px;background:var(--cell);border-radius:8px}
 .detail .tile{background:none;box-shadow:none;border-radius:0;padding:8px 12px}

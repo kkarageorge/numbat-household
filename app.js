@@ -217,15 +217,22 @@ const lname = l => (l.code ? l.code + " " : "") + l.name;
 /* Three check buttons on every account, in place of Mark reviewed; each press records a new date and a History entry (KK 29 Dec 2026). The names come from the database; a transfer has no forecast, so it has no forecast button. */
 const checkList = l => (setting("checks").list || [["actuals", "Actuals verified"], ["forecast", "Forecast verified"], ["partner", "Agreed together"]]).filter(([k]) => k !== "forecast" || !moved(l));
 const checkOf = (l, k) => (l.checks || {})[k] || {on: false};
+const CHECK_ICON = {actuals: "M7 4h10v16l-2.5-2-2.5 2-2.5-2L7 20zM10 8.5h4M10 12.5h4", forecast: "M5 5v14h14M8.5 14.5l3.5-4 2.5 2.5L19 7.5", partner: "M9 11.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19c0-3.5 2.5-5 5.500-5s5.500 1.500 5.500 5M16 11.500a2.700 2.700 0 1 0-1-5.200M17 14.200c2.300.400 3.700 2 3.700 4.800"};
+/* One icon per check: a solid tile is done, a dashed one needs another look because the forecast has changed, a plain outline is not done. */
+function checkIcon(k, c){
+  const NS = "http://www.w3.org/2000/svg", v = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path");
+  v.setAttribute("viewBox", "0 0 24 24"); v.setAttribute("aria-hidden", "true"); p.setAttribute("d", CHECK_ICON[k] || CHECK_ICON.actuals); v.append(p);
+  return h("span", {class: "ci" + (c.stale ? " stale" : c.on ? " on" : "")}, v);
+}
 function checkMark(l){
-  const all = checkList(l), n = all.filter(([k]) => checkOf(l, k).on).length, label = n ? `${n} of ${all.length} checks done` : "Not checked yet";
-  return h("span", {class: "mark" + (n === all.length ? " full" : ""), role: "img", title: label, "aria-label": label}, n === all.length ? "✓" : n ? `${n}/${all.length}` : h("span", {class: "todo"}));
+  const all = checkList(l), label = all.map(([k, name]) => { const c = checkOf(l, k); return `${name}: ${c.stale ? "forecast changed since" : c.on ? when(c.at) : "not yet"}`; }).join("\n");
+  return h("span", {class: "marks", role: "img", title: label, "aria-label": label.replace(/\n/g, ". ")}, ["actuals", "forecast", "partner"].map(k => all.some(x => x[0] === k) ? checkIcon(k, checkOf(l, k)) : h("span", {class: "ci none"})));
 }
 function checkBoxes(l){
   return h("div", {class: "checks", role: "group", "aria-label": "Checks"}, checkList(l).map(([k, name]) => { const c = checkOf(l, k);
     const set = on => e => { e.currentTarget.disabled = true; change("check", {line: l.id, kind: k, on}); };
     return h("div", {class: "check" + (c.on ? " on" : "")},
-      h("button", {type: "button", class: "btn", "data-check": k, title: c.on ? "Press again to record a new check today" : "Record this check now", onclick: set(true)}, h("span", {class: "ck", "aria-hidden": "true"}, c.on ? "✓" : "○"), name),
+      h("button", {type: "button", class: "btn", "data-check": k, title: c.on ? "Press again to record a new check today" : "Record this check now", onclick: set(true)}, checkIcon(k, c), h("span", null, name), c.on ? h("span", {class: "ck", "aria-hidden": "true"}, "✓") : null),
       h("div", {class: "how"}, c.on ? `Last ${when(c.at)} by ${c.by}` : c.at ? `Cleared. Last ${when(c.at)} by ${c.by}` : "Not yet", c.on ? h("button", {type: "button", class: "btn quiet clear", "aria-label": "Clear " + name, onclick: set(false)}, "Clear") : null),
       c.stale ? h("div", {class: "how changed"}, "Forecast changed since") : null); }));
 }
@@ -245,7 +252,7 @@ function budget(){
     h("span", null, h("span", {class: "tw", "aria-hidden": "true"}, open ? "▾" : "▸"), label), amount);
   const flip = (set, key) => () => { set.has(key) ? set.delete(key) : set.add(key); };
   const lineBtn = l => h("button", {type: "button", class: "ln", "aria-current": String(sel === l), onclick: () => go("budget", {line: l.id})},
-    h("span", null, l.code ? h("span", {class: "code"}, l.code) : null, h("span", {class: "nm"}, l.name), checkMark(l), l.inCash ? null : h("span", {class: "own"}, "info only")),
+    h("span", null, l.code ? h("span", {class: "code"}, l.code) : null, h("span", {class: "nm"}, l.name), l.inCash ? null : h("span", {class: "own"}, "info only")), checkMark(l),
     h("span", {class: "num"}, money(moved(l) ? (l.dir === "out" ? -1 : 1) * past.get(l.id) : fig(l))));
   const owners = [...new Set(lines.map(l => l.owner))].sort((x, y) => (x === "joint" ? 0 : 1) - (y === "joint" ? 0 : 1));
   const modeBtn = (k, label, note) => h("button", {type: "button", "aria-pressed": String(listMode === k), title: note, onclick: () => { listMode = k; localStorage.setItem("numbat-household-list", k); render(); }}, label);
@@ -276,7 +283,8 @@ function budget(){
       xs.forEach(l => list.append(lineBtn(l)));
     }
   }
-  list.append(h("p", {class: "key"}, h("span", {class: "todo", "aria-hidden": "true"}), " Not checked yet · 1/3 some checks done · ✓ all done"));
+  list.append(h("div", {class: "key"}, h("div", {class: "kr"}, (setting("checks").list || []).map(([k, name]) => h("span", null, checkIcon(k, {on: true}), name))),
+    h("div", {class: "kr"}, h("span", null, checkIcon("actuals", {}), "Not yet"), h("span", null, checkIcon("forecast", {on: true, stale: true}), "Forecast changed since"))));
   list.append(h("div", {style: "padding:12px 8px"}, h("button", {class: "btn", onclick: addLine}, "+ Add a line"), " ",
     h("button", {class: "btn quiet", onclick: () => go("budget", Object.assign({}, route.q, {retired: route.q.retired ? "" : "1"}))}, route.q.retired ? "Hide retired lines" : "Show retired lines")));
   const det = h("div", {class: "detail", "data-line": sel ? String(sel.id) : ""});
