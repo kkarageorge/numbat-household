@@ -382,6 +382,14 @@ function moveRows(a){
   }
   flush(); return out;
 }
+/* The same account a month at a time (KK 29 Dec 2026): what comes in and goes out, the lowest day and the balance the month ends on.
+   The lowest day has to be there, because an account can run short mid-month and still end the month looking fine. */
+function monthRows(a){
+  const by = new Map();
+  for (const [d, v] of a.series){ const m = d.slice(0, 7), r = by.get(m); if (!r) by.set(m, {m, in: 0, out: 0, low: v, lowOn: d, end: v}); else { if (v < r.low - 0.005){ r.low = v; r.lowOn = d; } r.end = v; } }
+  for (const e of a.ev){ const r = by.get(new Date(e.t).toISOString().slice(0, 7)); if (r) r[e.amt > 0 ? "in" : "out"] += Math.abs(e.amt); }
+  return [...by.values()];
+}
 const dim = m => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).getUTCDate(); };
 /* The account the weekly money sits in: one pay in, a set amount out every week. Some gaps between pays hold five weeks, so it can run short.
    Pay lands on a set day, or the Friday before when that is a weekend. Returns one row a pay gap with the top-up that keeps it from going below zero. */
@@ -414,6 +422,6 @@ function nextPays(tree, timing, today){
     return {id: r.id, name: r.name, date: iso(on), total: root.total, groups: [...groups.values()].sort((a, b) => a.weekly - b.weekly || (a.dates[0] < b.dates[0] ? -1 : 1))}; }).sort((a, b) => a.date < b.date ? -1 : 1);
 }
 
-const api = {nextPays, dowCount, flow, periods, paysFor, accountsAhead, accountsTogether, moveRows, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
+const api = {nextPays, dowCount, flow, periods, paysFor, accountsAhead, accountsTogether, moveRows, monthRows, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);

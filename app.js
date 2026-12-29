@@ -97,6 +97,7 @@ function render(){
   const fn = {overview, budget, transactions, subscriptions, plans, transfers, accounts}[route.view];
   m.replaceChildren(fn());
   keep();
+  if (openAt){ const m = openAt; openAt = null; if (document.querySelector(".moves")) jumpTo(m + "-01", true); }
   if (route.sec){ const t = document.getElementById(route.sec); route.sec = null; if (t) t.scrollIntoView(); }
 }
 function scrollKeep(){ const l = document.querySelector(".list"), d = document.querySelector(".detail"); const top = l ? l.scrollTop : 0, dTop = d ? d.scrollTop : 0, dLine = d ? d.dataset.line : null;
@@ -523,7 +524,7 @@ function planTree(){
   return hang(setting("transfers").tree || []);
 }
 /* ---------- Accounts (KK 29 Dec 2026): what is in each account, and which one runs short in the next 12 months ---------- */
-let aheadMemo = [], idleOpen = false;
+let aheadMemo = [], idleOpen = false, openAt = null;   // openAt: the month whose days to show once Daily is drawn
 function ahead(){ if (aheadMemo[0] !== D || aheadMemo[1] !== side) aheadMemo = [D, side, planTree().length ? C.accountsAhead(D, planTree(), setting("transfers").timing, side) : C.accountsAhead(D, [], {}, side)]; return aheadMemo[2]; }
 function accounts(){
   const box = h("div"), list = ahead(), order = {joint: 0}, by = (a, b) => (order[a.owner] ?? 1) - (order[b.owner] ?? 1) || a.label.localeCompare(b.label), bad = list.filter(a => !["ok", "none"].includes(a.state)).sort((a, b) => a.state !== b.state ? (a.state === "short" ? -1 : 1) : (a.first || a.low).d < (b.first || b.low).d ? -1 : 1);
@@ -531,7 +532,7 @@ function accounts(){
   // bold is for headings and things to do, red only for the balance that goes below zero, grey shading only for the picked row. The rest is in the card below.
   const todo = a => a.state === "short" ? `Move in ${money(-a.low.bal)} ${a.first.d === D.today ? "now" : "before " + dfmt(a.first.d)}` : a.state === "drift" ? `Spends ${money(-a.drift)} a month more than it gets` : a.state === "growing" ? `Owes ${money(-a.drift)} more each month` : null;
   const note = a => todo(a) ? h("b", null, todo(a)) : a.state === "none" ? "Not in the plan" : h("span", {role: "img", "aria-label": "Fine"}, "✓");
-  const sel = list.find(a => a.planned && String(a.id) === route.q.a), pick = a => go("accounts", a === sel ? {} : {a: String(a.id)});   // nothing picked on arrival: the chart is all accounts together; a second click goes back to that (KK 29 Dec 2026)
+  const sel = list.find(a => a.planned && String(a.id) === route.q.a), daily = route.q.g === "day", at = (a, g) => ({...(a ? {a: String(a.id)} : {}), ...(g ? {g: "day"} : {})}), pick = a => go("accounts", at(a === sel ? null : a, daily));   // nothing picked on arrival: the chart is all accounts together; a second click goes back to that (KK 29 Dec 2026)
   const idle = list.some(a => a.planned) ? list.filter(a => !a.planned) : [], shown = idleOpen ? list : list.filter(a => !idle.includes(a));   // accounts outside the plan stay out of the way (KK 29 Dec 2026)
   const row = a => h("tr", {class: (a === sel ? "picked" : "") + (a.planned ? " can" : ""), onclick: a.planned ? () => pick(a) : null}, h("td", null, a.planned ? h("button", {type: "button", class: "lnk", "aria-pressed": String(a === sel)}, a.label) : a.label, h("div", {class: "onph"}, note(a))),
     h("td", {class: "num"}, money(a.bal)), h("td", {class: "num" + (a.state === "short" || a.state === "drift" ? " neg" : "")}, a.planned ? money(a.low.bal) : ""), h("td", {class: "num wide"}, a.planned ? dfmt(a.low.d) : ""), h("td", {class: "wide chk"}, note(a)));
@@ -539,11 +540,14 @@ function accounts(){
   box.append(h("div", {class: "card acctc"}, h("h2", null, bad.length ? `${bad.length} of ${n} Accounts Need${bad.length === 1 ? "s" : ""} ${bad.every(a => a.state === "short") ? money(bad.reduce((t, a) => t + Math.round(-a.low.bal), 0)) + " Moved In" : "Attention"}` : "No Account Runs Short in the Next 12 Months"), h("div", {class: "tbl-scroll"}, h("table", {class: "acct"}, h("thead", null, h("tr", null, h("th", null, "Account"), h("th", {class: "num"}, "Now"), h("th", {class: "num"}, "Lowest Ahead"), h("th", {class: "num wide"}, "On"), h("th", {class: "wide chk"}, "Action"))),
     groups.map(o => h("tbody", null, groups.length > 1 ? h("tr", {class: "band " + (o === "joint" ? "b0" : "b1")}, h("th", {colspan: 5, scope: "rowgroup"}, ownerLabel(o))) : null, shown.filter(a => a.owner === o).sort((a, b) => idle.includes(a) - idle.includes(b) || by(a, b)).map(row))))),
     idle.length ? h("button", {type: "button", class: "btn", style: "margin-top:12px", "aria-expanded": String(idleOpen), onclick: () => { idleOpen = !idleOpen; render(); }}, idleOpen ? "Hide accounts not in the plan" : `Show ${idle.length} account${idle.length === 1 ? "" : "s"} not in the plan`) : null));
+  // Monthly or Daily (KK 29 Dec 2026): opens on Monthly; a month, on the chart or in the table, opens its days in Daily
+  const seg = h("div", {class: "sides", role: "group", "aria-label": "Show by month or by day"}, [["Monthly", false], ["Daily", true]].map(([t, g]) => h("button", {type: "button", "aria-pressed": String(daily === g), onclick: () => go("accounts", at(sel, g))}, t)));
+  const days = m => { openAt = m; go("accounts", at(sel, true)); }, body = a => daily ? [aheadChart(a), movesTable(a)] : [aheadBars(a, days), aheadMonths(a, days)];
   if (sel){ const why = (sel.why || []).map(x => x.n > 1 ? `${x.n} × ${x.what}` : x.what).join(", ");
     const facts = [`Balance as at ${dfmt(sel.balDate)}${sel.bank ? `, from ${sel.bank} at the bank` : ""}.`, why ? `It runs short because of ${why}.` : "", sel.state === "short" && isFinite(sel.extra) && sel.extra < -sel.low.bal ? `Sending ${money(sel.extra)} more each month would also cover it.` : "", sel.cover ? `${sel.cover.label} has enough to cover it.` : ""].filter(Boolean).join(" ");
-    box.append(h("div", {class: "card chart acctd"}, h("div", {class: "acchd"}, h("h2", null, `${sel.label}, Next 12 Months`), h("button", {type: "button", class: "btn", onclick: () => go("accounts", {})}, "Show all accounts")), h("p", null, facts), aheadChart(sel), movesTable(sel))); }
+    box.append(h("div", {class: "card chart acctd"}, h("div", {class: "acchd"}, h("h2", null, `${sel.label}, Next 12 Months`), h("div", {class: "accbt"}, seg, h("button", {type: "button", class: "btn", onclick: () => go("accounts", at(null, daily))}, "Show all accounts"))), h("p", null, facts), ...body(sel))); }
   else if (n){ const all = C.accountsTogether(list, D.today);
-    box.append(h("div", {class: "card chart acctd"}, h("h2", null, "All Accounts, Next 12 Months"), h("p", null, `${n > 1 ? `The ${n} accounts above added together` : "The account above"}${all.cards ? ", less what is owed on the card" : ""}.${n > 1 ? " Transfers between them cancel out, so they are left out." : ""}`), aheadChart(all), movesTable(all))); }
+    box.append(h("div", {class: "card chart acctd"}, h("div", {class: "acchd"}, h("h2", null, "All Accounts, Next 12 Months"), h("div", {class: "accbt"}, seg)), h("p", null, `${n > 1 ? `The ${n} accounts above added together` : "The account above"}${all.cards ? ", less what is owed on the card" : ""}.${n > 1 ? " Transfers between them cancel out, so they are left out." : ""}`), ...body(all))); }
   box.append(h("p", {class: "how acctd"}, "Uneven bills are put on the day they were paid last year, or on the 1st if there wasn't one. Everyday spending is spread evenly over the month. Pay is taken on its usual day, or the Friday before a weekend."));
   return box;
 }
@@ -558,10 +562,27 @@ function aheadChart(a){
   hover(g, a.series.map(([d, v], i) => ({i, m: d, v})), X, Y, p => `${dfmt(p.m)}: ${money(p.v)}`, W, p => jumpTo(p.m));
   return g;
 }
+/* One bar a month for the closing balance. A dot marks the lowest day of the year, and in red each month that goes below zero. */
+function aheadBars(a, days){
+  const phone = innerWidth < 600, W = phone ? 400 : 900, Ht = 240, pl = 56, pr = 12, pt = 12, pb = 28, M = C.monthRows(a), n = M.length, vs = M.flatMap(r => [r.end, r.low]).concat([0]), card = a.role === "card";
+  let lo = Math.min(...vs), hi = Math.max(...vs); const pad = (hi - lo) * 0.08 || 100; if (lo < 0) lo -= pad; if (hi > 0) hi += pad;
+  const bw = (W - pl - pr) / n, X = i => pl + (i + 0.5) * bw, Y = v => pt + (hi - v) * (Ht - pt - pb) / (hi - lo), g = s("svg", {viewBox: `0 0 ${W} ${Ht}`, role: "img", "aria-label": `${a.label}, closing balance each month. Lowest ${money(a.low.bal)} on ${dfmt(a.low.d)}`}), step = niceStep(hi - lo);
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step){ const z = Math.abs(v) < step / 1000; g.append(s("line", {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: z ? "var(--quiet)" : "var(--line)", "stroke-width": z ? 1.5 : 0.6})); g.append(s("text", {x: pl - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--quiet)"}, z ? "$0" : step % 1000 ? money(v) : kfmt(v))); }
+  M.forEach((r, i) => { g.append(s("rect", {x: X(i) - bw * 0.3, width: bw * 0.6, y: Math.min(Y(0), Y(r.end)), height: Math.max(Math.abs(Y(r.end) - Y(0)), 1), fill: "var(--bal)"}));
+    if ((!phone || i % 3 === 0)) g.append(s("text", {x: X(i), y: Ht - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--quiet)"}, C.mLabel(r.m))); });
+  M.forEach((r, i) => { const red = !card && r.low <= -1; if (red || r.lowOn === a.low.d) g.append(s("circle", {cx: X(i), cy: Y(r.low), r: 5, fill: red ? "var(--danger)" : "var(--ink)", stroke: "var(--card)", "stroke-width": 1.5})); });
+  hover(g, M.map((r, i) => ({i, v: r.end, r})), X, Y, p => `${C.mLabel(p.r.m)}: ends on ${money(p.r.end)}, lowest ${money(p.r.low)} on ${dfmt(p.r.lowOn)}`, W, p => days(p.r.m));
+  return g;
+}
+function aheadMonths(a, days){
+  const red = v => "num" + (v <= -1 && a.role !== "card" ? " neg" : "");
+  return h("div", {style: "margin-top:16px"}, h("h3", null, "Month by Month"), h("div", {class: "tbl-scroll"}, h("table", {class: "bymonth"}, h("thead", null, h("tr", null, h("th", null, "Month"), h("th", {class: "num"}, "Money In"), h("th", {class: "num"}, "Money Out"), h("th", {class: "num"}, "Lowest"), h("th", {class: "num wide"}, "On"), h("th", {class: "num"}, "Closing"))),
+    h("tbody", null, C.monthRows(a).map(r => h("tr", null, h("td", null, h("a", {href: location.hash, title: "Show the days", onclick: ev => { ev.preventDefault(); days(r.m); }}, C.mLabel(r.m))), h("td", {class: "num"}, money(r.in)), h("td", {class: "num"}, money(r.out)), h("td", {class: red(r.low)}, money(r.low)), h("td", {class: "num wide"}, dfmt(r.lowOn)), h("td", {class: red(r.end)}, money(r.end))))))));
+}
 /* A click on the chart takes the list below it to that date, or the closest one that has something on it (KK 29 Dec 2026). */
-function jumpTo(d){
+function jumpTo(d, onward){   // onward: never land on an earlier date, so a month opens on its own first day
   const box = document.querySelector(".moves"), rows = [...box.querySelectorAll("tr[data-t]")]; if (!rows.length) return;
-  const t = Date.parse(d + "T00:00:00Z"), off = r => Math.abs(+r.dataset.t - t), least = Math.min(...rows.map(off)), day = rows.find(r => off(r) === least).dataset.t, first = rows.find(r => r.dataset.t === day);
+  const t = Date.parse(d + "T00:00:00Z"), off = r => onward && +r.dataset.t < t ? Infinity : Math.abs(+r.dataset.t - t), least = Math.min(...rows.map(off)), day = rows.find(r => off(r) === least).dataset.t, first = rows.find(r => r.dataset.t === day);
   rows.forEach(r => r.classList.toggle("picked", r.dataset.t === day));
   box.scrollTop = first.offsetTop - box.querySelector("thead").offsetHeight;
   if (box.getBoundingClientRect().bottom > innerHeight) box.scrollIntoView({block: "end"});
