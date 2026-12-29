@@ -131,6 +131,9 @@ t("transfers: five weeks between pays need a top-up, paid on the Friday before a
       budget: ms.flatMap(m => [[1, m + "-01", m === "2027-03" ? 900 : 0, m === "2027-03" ? "decided" : "off"], [2, m + "-01", 300, "decided"], [3, m + "-01", 30, "decided"]]), actuals: [], txns: [[9, "2026-03-06", -880, "RATES", "C", 1, "rule", false]]};
     const plan = [{id: "pay", amt: 720, name: "Pay", kids: [{id: "h", acct: "H", rest: 1, name: "Hold", kids: [{id: "c", acct: "C", amt: 520, wk: true, name: "Card", pays: "rest"}, {id: "b", acct: "B", rest: 1, name: "Bills", pays: [1]}]}]}];
     const r = Object.fromEntries(C.accountsAhead(DD, plan, {pay: {pay: 15}, weekday: 3}, "joint").map(a => [a.id, a]));
+    for (const a of [...Object.values(r).filter(a => a.planned), C.accountsTogether(Object.values(r), DD.today)]){   // the list adds up from row to row, and nothing the chart takes out is missing (KK 29 Dec 2026)
+      const rows = C.moveRows(a); let b = a.bal; rows.forEach(e => { b += e.amt; assert.ok(Math.abs(b - e.bal) < 1); }); assert.ok(Math.abs(a.ev.reduce((x, e) => x + e.amt, 0) - rows.reduce((x, e) => x + e.amt, 0)) < 1); }
+    assert.ok(Object.values(r).some(a => C.moveRows(a).some(e => e.parts)));
     { const t = C.accountsTogether(Object.values(r), DD.today), on = Object.values(r).filter(a => a.planned), last = on.reduce((x, a) => x + a.series[a.series.length - 1][1], 0);   // together: the balances add up, and moves between the accounts are gone
       assert.ok(Math.abs(t.bal - on.reduce((x, a) => x + a.bal, 0)) < 0.01); assert.ok(Math.abs(t.series[t.series.length - 1][1] - last) < 1, `${t.series[t.series.length - 1][1]} vs ${last}`); assert.ok(t.ev.length && t.ev.every(e => !on.some(a => a.id === e.other))); }
     assert.equal(r.P, undefined);                                                   // the private account never shows on Joint

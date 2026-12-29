@@ -352,7 +352,7 @@ function accountsAhead(D, tree, timing, side){
     a.drift = a.planned ? (b - (open ? open[1] : a.bal)) / 12 : 0;   // twelve whole months, so part of a month can't tip it
     const card = a.role === "card" || a.role === "loan";
     a.state = !a.planned ? "none" : card ? (a.role === "card" && a.drift <= -50 ? "growing" : "ok") : a.first && a.drift <= -50 ? "drift" : a.first ? "short" : "ok";
-    if (a.state === "short"){ const lowT = at(a.low.d), by = new Map(); for (const e of a.ev) if (e.amt < 0 && e.kind !== "spread" && e.t <= lowT && e.t > lowT - 31 * day){ const o = by.get(e.what) || {what: e.what, n: 0, amt: 0}; o.n++; o.amt -= e.amt; by.set(e.what, o); } a.why = [...by.values()].sort((x, y) => y.amt - x.amt).slice(0, 3); }
+    if (a.state === "short"){ const lowT = at(a.low.d), by = new Map(); for (const e of a.ev) if (e.amt < 0 && e.t <= lowT && e.t > lowT - 31 * day){ const o = by.get(e.what) || {what: e.what, n: 0, amt: 0}; o.n = e.kind === "spread" ? 1 : o.n + 1; o.amt -= e.amt; by.set(e.what, o); } a.why = [...by.values()].sort((x, y) => y.amt - x.amt).slice(0, 3); }
   }
   const seen = out.filter(a => owners.includes(a.owner));
   // only an account of the same side: joint money never covers a private shortfall, or the other way round
@@ -366,6 +366,20 @@ function accountsTogether(list, today){
   let b = bal, i = 0; const series = [], low = {d: iso(t0), bal: Math.round(bal * 100) / 100};
   for (let n = 0; n < Math.max(0, ...on.map(a => a.series.length)); n++){ const t = t0 + n * day; while (i < ev.length && ev[i].t <= t){ b += ev[i].amt; ev[i].bal = b; i++; } const r = Math.round(b * 100) / 100; series.push([iso(t), r]); if (r < low.bal - 0.005) Object.assign(low, {d: iso(t), bal: r}); }
   return {id: null, label: "All Accounts", bal, series, low, ev, n: on.length, cards: on.some(a => a.role === "card" || a.role === "loan")};
+}
+/* The events as a list a person can add up (KK 29 Dec 2026: "there should be more debits in the table"): everyday spending, which leaves a little each day,
+   is gathered into one row an account, at least once a week and always before the next listed move, so each balance follows from the row above. */
+function moveRows(a){
+  const out = [], day = 864e5; let held = new Map(), from = null, last = null, bal = a.bal;
+  const flush = () => { for (const g of [...held.values()].sort((x, y) => x.amt - y.amt)){ bal += g.amt; if (g.amt <= -0.5) out.push({t: last, amt: g.amt, bal, label: g.label, kind: "spread", parts: [...g.by.values()].sort((x, y) => x.amt - y.amt)}); } held = new Map(); from = null; };
+  for (const e of a.ev){
+    if (from != null && (e.kind !== "spread" || e.t >= from + 7 * day)) flush();
+    if (e.kind !== "spread"){ bal = e.bal; out.push(e); continue; }
+    if (from == null) from = e.t; last = e.t;
+    const g = held.get(e.label) || {label: e.label, amt: 0, by: new Map()}, p = g.by.get(e.line) || {line: e.line, what: e.what, amt: 0};
+    g.amt += e.amt; p.amt += e.amt; g.by.set(e.line, p); held.set(e.label, g);
+  }
+  flush(); return out;
 }
 const dim = m => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).getUTCDate(); };
 /* The account the weekly money sits in: one pay in, a set amount out every week. Some gaps between pays hold five weeks, so it can run short.
@@ -399,6 +413,6 @@ function nextPays(tree, timing, today){
     return {id: r.id, name: r.name, date: iso(on), total: root.total, groups: [...groups.values()].sort((a, b) => a.weekly - b.weekly || (a.dates[0] < b.dates[0] ? -1 : 1))}; }).sort((a, b) => a.date < b.date ? -1 : 1);
 }
 
-const api = {nextPays, dowCount, flow, periods, paysFor, accountsAhead, accountsTogether, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
+const api = {nextPays, dowCount, flow, periods, paysFor, accountsAhead, accountsTogether, moveRows, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);

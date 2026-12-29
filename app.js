@@ -567,11 +567,11 @@ function jumpTo(d){
   if (box.getBoundingClientRect().bottom > innerHeight) box.scrollIntoView({block: "end"});
 }
 function movesTable(a){
-  const ev = a.ev.filter(e => e.kind !== "spread"), spread = a.ev.filter(e => e.kind === "spread").reduce((t, e) => t - e.amt, 0) / 12;
+  const what = e => { if (!e.parts) return lineLink(e.line, e.what); const n = e.parts.length > 3 ? 2 : e.parts.length, rest = e.parts.slice(n);
+    return [e.parts.slice(0, n).map((p, i) => [i ? ", " : "", lineLink(p.line, p.what)]), rest.length ? h("span", {title: rest.map(p => `${p.what} ${money(-p.amt)}`).join(", ")}, ` and ${rest.length} more`) : null].flat(2); };
   const iso = t => new Date(t).toISOString().slice(0, 10);
   return h("div", {style: "margin-top:16px"}, h("h3", null, "What Comes Next"), h("div", {class: "tbl-scroll moves", tabindex: 0}, h("table", null, h("thead", null, h("tr", null, h("th", null, "Date"), h("th", null, "What"), a.n ? h("th", {class: "wide"}, "Account") : null, h("th", {class: "num"}, "Debit"), h("th", {class: "num"}, "Credit"), h("th", {class: "num"}, "Balance After"))),
-    h("tbody", null, ev.map(e => h("tr", {"data-t": e.t}, h("td", null, dfmt(iso(e.t))), h("td", null, lineLink(e.line, e.what)), a.n ? h("td", {class: "wide"}, e.label) : null, h("td", {class: "num"}, e.amt < 0 ? money(-e.amt) : ""), h("td", {class: "num"}, e.amt > 0 ? money(e.amt) : ""), h("td", {class: "num" + (e.bal < 0 && a.role !== "card" ? " neg" : "")}, money(e.bal))))))),
-    spread > 1 ? h("p", {class: "how"}, `Everyday spending of about ${money(spread)} a month also comes out, a little each day.`) : null);
+    h("tbody", null, C.moveRows(a).map(e => h("tr", {"data-t": e.t}, h("td", null, dfmt(iso(e.t))), h("td", null, what(e)), a.n ? h("td", {class: "wide"}, e.label) : null, h("td", {class: "num"}, e.amt < 0 ? money(-e.amt) : ""), h("td", {class: "num"}, e.amt > 0 ? money(e.amt) : ""), h("td", {class: "num" + (e.bal < 0 && a.role !== "card" ? " neg" : "")}, money(e.bal))))))));
 }
 
 /* ---------- Monthly transfers (KK 29 Dec 2026): how a month's pay is split across the accounts. A plan for months ahead, not a record. ---------- */
