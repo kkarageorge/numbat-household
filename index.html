@@ -226,9 +226,11 @@ td.payee.sub{min-width:120px}
 .detailbox input{width:100%;min-height:40px;box-sizing:border-box}
 
 /* accounts */
-.acct td{vertical-align:top}@media (min-width:761px){.acct .lnk{min-height:0}}.acct .chk{width:46%;padding-left:28px}.acct .tick{color:var(--ok);font-weight:700;font-size:17px;line-height:1}.acct .band th{padding:6px 8px;font-weight:700;position:static;color:var(--fg)}.acct .b0 th{background:var(--zone-a)}.acct .b1 th{background:var(--zone-b)}.acct .onph{display:none}
-@media (max-width:760px){.acct .chk{display:none}.acct .onph{display:block;margin-top:4px;font-size:14px}}
-.acct .lnk{border:0;background:none;padding:0;font:inherit;color:var(--accent);cursor:pointer;text-align:left;min-height:28px}.acct .lnk[aria-pressed=true]{font-weight:700}
+/* Cash Check: one size (14px), two weights, red for a balance below zero and nothing else, grey for the picked row (KK 29 Dec 2026) */
+.acct th,.acct td,.acct .lnk,.acctc .btn,.acctd,.acctd p,.acctd th,.acctd td,.acctd .how,.acctd .btn{font-size:14px}.acct th,.acctd th{color:var(--fg)}.acctd .how,.how.acctd{color:var(--fg)}.acctd td:first-child{white-space:nowrap}.acct th:first-child,.acct .band th{padding-left:8px}.acctd h3{font-size:14px}.acctd p{margin:0 0 8px}
+.acct td{padding:9px 8px}.acct .chk{width:40%;padding-left:28px}.acct .band th{padding:8px;position:static}.acct .b0 th{background:var(--zone-a)}.acct .b1 th{background:var(--zone-b)}
+.acct .lnk{border:0;background:none;padding:0;font-family:inherit;font-weight:400;color:inherit;cursor:pointer;text-align:left}.acct .can{cursor:pointer}.acct .can:hover td,.acct .picked td{background:var(--cell)}.acct .picked td:first-child{box-shadow:inset 3px 0 0 var(--fg)}
+.acct .onph{display:none}@media (max-width:760px){.acct .wide{display:none}.acct .onph{display:block;margin-top:2px}}
 /* monthly transfers: an org chart on a wide screen, an indented list on a narrow one */
 .trhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
 .trmonth{display:flex;align-items:center;gap:8px}.trmonth b{min-width:84px;text-align:center}.trmonth .btn{min-width:40px;min-height:40px}
