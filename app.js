@@ -363,22 +363,29 @@ function detailBox(id){
 }
 /* The last 12 months of transactions sorted to this line, right under the inputs (KK 27 Dec 2026). They can be moved or split here too. */
 let regLine = null, regLimit = 50, regOpen = null;   // regOpen: the transaction being changed
+let regSort = {k: "date", dir: -1};   // click a heading to sort, again to reverse (KK 29 Dec 2026)
 function registerBox(l){
   if (regLine !== l.id){ regLine = l.id; regLimit = 50; regOpen = null; }
   const R = C.register(D, l), n = R.rows.length, owners = C.sideOwners(side, D.me.side);
-  const box = h("div", {class: "register"}, h("h3", null, "Transactions, last 12 months"),
+  const box = h("div", {class: "register"}, h("h3", null, "Transaction register"),
     h("p", {class: "muted"}, n ? `${n} transaction${n === 1 ? "" : "s"} · ${money2(R.total)} ${l.dir === "in" ? "in" : "spent"} · since ${dfmt(R.from)}` : `Nothing has been sorted to this line since ${dfmt(R.from)}.`));
   if (!n) return box;
   const visLines = D.lines.filter(x => owners.includes(x.owner)).sort((a, b) => a.name.localeCompare(b.name));
   const lmap = linesById(), amap = acctById(), tb = h("tbody");
-  for (const row of R.rows.slice(0, regLimit)){
+  // Payee sorts by what is shown first (the description, if there is one); amount sorts by size, so the biggest spend is at the top.
+  const val = {date: r => r[1], payee: r => ((details().get(r[0]) || {}).text || r[3] || "").toLowerCase(), acct: r => ((amap.get(r[4]) || {}).label || "Other account").toLowerCase(), amt: r => l.dir === "in" ? +r[2] : -r[2]}[regSort.k];
+  const cmp = (x, y) => typeof x === "string" ? x.localeCompare(y, "en", {numeric: true}) : x - y;
+  const sorted = [...R.rows].sort((a, b) => cmp(val(a), val(b)) * regSort.dir || (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0));
+  const head = (k, lbl, cls = "") => { const on = regSort.k === k; return h("th", {class: cls, "aria-sort": on ? (regSort.dir > 0 ? "ascending" : "descending") : "none"},
+    h("button", {type: "button", class: "sorth", "data-sort": k, onclick: () => { regSort = on ? {k, dir: -regSort.dir} : {k, dir: k === "date" || k === "amt" ? -1 : 1}; regLimit = 50; regOpen = null; splitEdit = null; render(); }}, lbl, h("span", {class: "arr", "aria-hidden": "true"}, on ? (regSort.dir > 0 ? "▲" : "▼") : "↕"))); };
+  for (const row of sorted.slice(0, regLimit)){
     const [id, date, amt, payee, acct, , how] = row, a = amap.get(acct), open = regOpen === id;
     tb.append(h("tr", null, h("td", {style: "white-space:nowrap"}, dfmt(date)), payeeCell(id, payee), h("td", {class: "hide-sm"}, a ? a.label : h("span", {class: "muted"}, "Other account")),
       h("td", {class: "num" + (amt < 0 ? "" : " pos")}, money2(+amt)),
       h("td", {class: "num"}, how === "share" ? null : h("button", {class: "btn quiet", "aria-expanded": String(open), "aria-label": `Change ${payee || "transaction"} ${dfmt(date)}`, onclick: () => { regOpen = open ? null : id; splitEdit = null; render(); }}, open ? "Close" : "Change"))));
     if (open) tb.append(h("tr", {class: "splitrow"}, h("td", {colspan: 5}, splitEdit && splitEdit.id === id ? splitEditor() : h("div", {class: "regedit"}, lineCell(row, lmap, amap, visLines), detailBox(id)))));
   }
-  box.append(h("div", {class: "tbl-scroll"}, h("table", null, h("thead", null, h("tr", null, h("th", null, "Date"), h("th", null, "Payee"), h("th", {class: "hide-sm"}, "Account"), h("th", {class: "num"}, "Amount"), h("th", null, ""))), tb)));
+  box.append(h("div", {class: "tbl-scroll"}, h("table", null, h("thead", null, h("tr", null, head("date", "Date"), head("payee", "Payee"), head("acct", "Account", "hide-sm"), head("amt", "Amount", "num"), h("th", null, ""))), tb)));
   if (n > regLimit) box.append(h("button", {class: "btn", style: "margin-top:8px", onclick: () => { regLimit += 200; render(); }}, `Show more (${n - regLimit} left)`));
   return box;
 }

@@ -181,6 +181,13 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   { const bad = m => { fails++; console.log("REGISTER:", m); }, reg = pg.locator(".register");
     const head = await reg.locator("p").first().textContent(), n = +head.match(/^\d+/)[0], rows = () => reg.locator("tbody tr").count();
     if (await rows() !== 50) bad("should start with 50 rows, has " + await rows());
+    { const col = async i => (await reg.locator(`tbody tr td:nth-child(${i})`).allTextContents()), amt = async () => (await col(4)).map(t => Math.abs(+t.replace(/[^\d.]/g, ""))), press = k => reg.locator(`[data-sort=${k}]`).click(), ok = (a, f) => a.every((x, i) => !i || f(a[i - 1], x));
+      const first = (await col(1))[0]; await press("amt"); const big = await amt(); if (!ok(big, (a, b) => a >= b)) bad("amount: biggest is not first");
+      await press("amt"); const small = await amt(); if (!ok(small, (a, b) => a <= b) || small[0] >= big[0]) bad("amount does not reverse, or sorts only the rows on screen");
+      await press("payee"); const p = await reg.locator("tbody td.payee").evaluateAll(x => x.map(e => (e.querySelector(".bought") || e).textContent.toLowerCase())); if (!ok(p, (a, b) => a.localeCompare(b, "en", {numeric: true}) <= 0)) bad("payee is not A to Z");
+      await pg.screenshot({path: `${out}/register-sorted.png`});
+      if (await reg.locator("th[aria-sort=ascending]").count() !== 1) bad("the sorted heading is not marked");
+      await press("date"); if ((await col(1))[0] !== first) bad("date does not go back to newest first"); }
     await reg.locator("button:has-text('Show more')").click(); if (await rows() !== n) bad(`says ${n}, shows ${await rows()}`);
     if (/HOBBY SHOP/.test(await reg.textContent())) bad("another line's transactions are showing");
     if (!(await pg.evaluate(() => document.querySelector(".detail .card").lastElementChild.classList.contains("register")))) bad("not at the bottom");
