@@ -316,7 +316,7 @@ function accountsAhead(D, tree, timing, side){
       else if (n.wk){ if (pay >= today) for (let i = 0; i < n.wk; i++) days.push(pay + 7 * (n.wk < 4 ? i + 1 : i) * day); }   // the plan starts with the next pay; a whole month's weeks start on pay day
       else days.push(n.day && pay >= today ? payDate(m, n.day) : pay);   // a card the bank clears on its own due date, after pay day
       const each = n.week != null ? n.total / n.times : n.wk ? n.perWeek : inn, kind = n.wk || n.week != null ? "weekly" : "monthly";
-      if (from !== to) for (const t of days){ if (from) put(from, t, -each, n.name, kind, to); if (to) put(to, t, each, "From " + (fromName || "pay"), kind, from); }
+      if (from !== to) for (const t of days){ if (from) put(from, t, -each, n.name, kind, to, !to && Array.isArray(n.pays) && n.pays.length === 1 ? n.pays[0] : undefined); if (to) put(to, t, each, "From " + (fromName || "pay"), kind, from); }
       n.kids.forEach(k => go(k, to || null, n.name, pay));
     };
     roots.forEach(r => go(r, null, null, payDate(m, (T.pay || {})[r.id] || 1)));
