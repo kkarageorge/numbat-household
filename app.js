@@ -245,8 +245,8 @@ function checkBoxes(l){
 function budget(){
   const actual = listMode === "actual", past = new Map(B.lines.map(l => [l.id, actual || moved(l) ? C.register(D, l).total : 0]));
   const fig = l => actual ? past.get(l.id) : l.next12 || 0;
-  // a retired line with money on it still shows in Actuals, or the totals would come up short
-  const lines = B.lines.filter(l => !l.retired || route.q.retired || (actual && past.get(l.id)));
+  // a retired line with money on it still shows in Actuals, or the totals would come up short; an information-only line is in no total, so it goes
+  const lines = B.lines.filter(l => !l.retired || route.q.retired || (actual && l.inCash && past.get(l.id)));
   let sel = lines.find(l => String(l.id) === route.q.line);
   if (sel && lastSel !== sel.id){ if (!moved(sel)) listOpen.add(`${sel.owner}:${sel.dir}:${sel.grp}`); ownClosed.delete(sel.owner); }   // the picked line's category opens with it, and can be closed again
   lastSel = sel ? sel.id : null;
