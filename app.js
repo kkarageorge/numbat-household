@@ -121,7 +121,7 @@ function overview(){
   if (goals.length) f.append(goalsCard(goals));
   f.append(h("div", {class: "card chart"}, h("h2", null, "Cash Balance, Month by Month"), balanceChart(), h("div", {class: "legend"},
     h("span", null, h("i", {style: "background:var(--bal)"}), "Actual"), h("span", null, h("i", {style: "background:var(--bal);opacity:.55"}), "Forecast"),
-    h("span", null, h("i", {style: "background:var(--warn)"}), "Lowest point"))));
+    h("span", null, h("i", {style: "background:var(--danger)"}), "Lowest point"))));
   f.append(h("div", {class: "grid2"}, h("div", {class: "card"}, h("h2", null, "Spending by Group, This Year vs Last Year"), groupsTable()),
                                      h("div", {class: "card"}, h("h2", null, "Bills Due in the Next 30 Days"), upcomingTable())));
   return f;
@@ -132,9 +132,9 @@ function goalsCard(list, titled){
   return h("div", {class: "card goals"}, titled ? null : h("h2", null, "Goals"), h("div", {class: "tbl-scroll"}, h("table", null,
     h("thead", null, h("tr", null, h("th", null, "Goal"), h("th", null, "Clear Days or Money Left"), h("th", null, "Since It Began"), h("th", {class: "hide-sm"}, "Year Before"))),
     h("tbody", null, list.map(g => h("tr", null,
-      h("td", null, h("strong", null, g.name), h("div", {class: "muted", style: "font-size:13px"}, g.last ? `Last one ${dfmt(g.last)}` : "None so far"), g.note ? h("div", {class: "muted", style: "font-size:13px;max-width:46ch"}, g.note) : null),
+      h("td", null, h("strong", null, g.name), h("div", {class: "muted", style: "font-size:var(--t-quiet)"}, g.last ? `Last one ${dfmt(g.last)}` : "None so far"), g.note ? h("div", {class: "muted", style: "font-size:var(--t-quiet);max-width:46ch"}, g.note) : null),
       h("td", null, !g.started ? `Starts ${dfmt(g.from)}` : g.limit ? h("span", {class: g.since.spent > g.limit ? "neg" : ""}, g.since.spent > g.limit ? `${money(g.since.spent - g.limit)} over` : `${money(g.limit - g.since.spent)} left`) : `${g.streak} day${g.streak === 1 ? "" : "s"}`),
-      h("td", null, g.started && g.limit ? [`${money(g.since.spent)} of ${money(g.limit)}`, h("div", {class: "muted", style: "font-size:13px"}, `Forecast by now ${money(g.planned)}`)] : g.started ? times(g.since) : h("span", {class: "muted"}, "Not started")),
+      h("td", null, g.started && g.limit ? [`${money(g.since.spent)} of ${money(g.limit)}`, h("div", {class: "muted", style: "font-size:var(--t-quiet)"}, `Forecast by now ${money(g.planned)}`)] : g.started ? times(g.since) : h("span", {class: "muted"}, "Not started")),
       h("td", {class: "hide-sm"}, g.limit ? money(g.before.spent) : times(g.before))))))));
 }
 function tile(lbl, val, sub, bad){ return h("div", {class: "tile"}, h("div", {class: "lbl"}, lbl), h("div", {class: "val" + (bad ? " neg" : "")}, val), sub ? h("div", {class: "sub"}, sub) : null); }
@@ -160,8 +160,8 @@ function balanceChart(extraSeries){
   const X = i => pl + i * (W - pl - pr) / Math.max(pts.length - 1, 1), Y = v => pt + (hi - v) * (Ht - pt - pb) / (hi - lo);
   const g = s("svg", {viewBox: `0 0 ${W} ${Ht}`, role: "img", "aria-label": "Cash balance chart"});
   const step = niceStep(hi - lo);
-  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step){ g.append(s("line", {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: "var(--line)", "stroke-width": v === 0 ? 1.5 : 0.6})); g.append(s("text", {x: pl - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--muted)"}, kfmt(v))); }
-  pts.forEach((p, i) => { if (p.m.endsWith("-01") || p.m.endsWith("-07")) g.append(s("text", {x: X(i), y: Ht - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--muted)"}, C.mLabel(p.m))); });
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step){ g.append(s("line", {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: "var(--line)", "stroke-width": v === 0 ? 1.5 : 0.6})); g.append(s("text", {x: pl - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--quiet)"}, kfmt(v))); }
+  pts.forEach((p, i) => { if (p.m.endsWith("-01") || p.m.endsWith("-07")) g.append(s("text", {x: X(i), y: Ht - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--quiet)"}, C.mLabel(p.m))); });
   const path = arr => arr.map((p, j) => `${j ? "L" : "M"}${X(p.i).toFixed(1)},${Y(p.v).toFixed(1)}`).join("");
   const idx = pts.map((p, i) => ({...p, i}));
   const a = idx.filter(p => !p.f), f = idx.filter(p => p.f);
@@ -169,14 +169,14 @@ function balanceChart(extraSeries){
   if (f.length) g.append(s("path", {d: path(f), fill: "none", stroke: "var(--bal)", "stroke-width": 2.5, "stroke-dasharray": "6 4", opacity: .8}));
   if (series2){ const s2 = series2.map(p => ({i: idx.findIndex(q => q.m === p.m), v: p.v})).filter(p => p.i >= 0); g.append(s("path", {d: path(s2), fill: "none", stroke: "var(--plan)", "stroke-width": 2, "stroke-dasharray": "2 4"})); }
   const li = idx.find(p => p.f && p.m === B.low.m);
-  if (li){ g.append(s("circle", {cx: X(li.i), cy: Y(li.v), r: 5, fill: "var(--warn)"})); g.append(s("text", {x: X(li.i), y: Y(li.v) - 10, "text-anchor": "middle", "font-size": 12, "font-weight": 700, fill: "var(--warn)"}, money(li.v))); }
+  if (li){ g.append(s("circle", {cx: X(li.i), cy: Y(li.v), r: 5, fill: "var(--danger)"})); g.append(s("text", {x: X(li.i), y: Y(li.v) - 10, "text-anchor": "middle", "font-size": 12, "font-weight": 700, fill: "var(--danger)"}, money(li.v))); }
   hover(g, idx, X, Y, p => `${C.mLabel(p.m)}: ${money(p.v)}${p.f ? " (forecast)" : ""}`, W);
   return g;
 }
 function niceStep(range){ const r = range / 5, p = Math.pow(10, Math.floor(Math.log10(r || 1))); return [1, 2, 2.5, 5, 10].map(x => x * p).find(x => x >= r) || p * 10; }
 function hover(g, idx, X, Y, label, W){
   const tip = document.querySelector(".tip") || document.body.appendChild(h("div", {class: "tip", hidden: true}));
-  const dot = s("circle", {r: 4, fill: "var(--fg)", visibility: "hidden"}); g.append(dot);
+  const dot = s("circle", {r: 4, fill: "var(--ink)", visibility: "hidden"}); g.append(dot);
   g.addEventListener("pointermove", ev => {
     const r = g.getBoundingClientRect(), x = (ev.clientX - r.left) * W / r.width;
     let best = idx[0]; for (const p of idx) if (Math.abs(X(p.i) - x) < Math.abs(X(best.i) - x)) best = p;
@@ -192,8 +192,8 @@ function groupsTable(){
   const tb = h("tbody");
   for (const g of B.groups){
     const d = g.now - g.last;
-    tb.append(h("tr", null, h("td", null, g.grp), h("td", {class: "num"}, money(g.now)), h("td", {class: "num"}, money(g.last), h("div", {class: "how " + (d > 0 ? "neg" : "")}, (d > 0 ? "+" : "") + money(d))),
-      h("td", {class: "hide-sm", style: "width:30%"}, h("div", {style: `height:8px;background:var(--accent);width:${g.now / max * 100}%;border-radius:2px`}), h("div", {style: `height:4px;margin-top:2px;background:var(--plan);width:${g.last / max * 100}%;border-radius:2px`}))));
+    tb.append(h("tr", null, h("td", null, g.grp), h("td", {class: "num"}, money(g.now)), h("td", {class: "num"}, money(g.last), h("div", {class: "how"}, (d > 0 ? "+" : "") + money(d))),
+      h("td", {class: "hide-sm", style: "width:30%"}, h("div", {style: `height:8px;background:var(--bal);width:${g.now / max * 100}%;border-radius:2px`}), h("div", {style: `height:4px;margin-top:2px;background:var(--plan);width:${g.last / max * 100}%;border-radius:2px`}))));
   }
   t.append(tb); return h("div", {class: "tbl-scroll"}, t);
 }
@@ -267,7 +267,7 @@ function budget(){
   for (const o of owners){
     const ol = lines.filter(l => l.owner === o), oOpen = !ownClosed.has(o);
     const net = Math.round(total(ol.filter(l => l.dir === "in" && !moved(l))) - total(ol.filter(l => l.dir === "out" && !moved(l))));
-    list.append(fold("own-h", oOpen, ownerLabel(o), h("span", {class: "num" + (net < 0 ? " neg" : "")}, money(net)), flip(ownClosed, o)),
+    list.append(fold("own-h", oOpen, ownerLabel(o), h("span", {class: "num"}, money(net)), flip(ownClosed, o)),
       h("div", {class: "own-sub"}, h("span", null, (actual ? "last 12 months" : "next 12 months") + (ol.some(moved) ? ol.some(l => l.counts) ? ", with your share of pay" : ", before transfers" : "")), h("span", null, net < 0 ? "more out than in" : "more in than out")));
     if (!oOpen) continue;
     for (const dir of ["in", "out"]){
@@ -317,7 +317,7 @@ function transferDetail(l){
   const c = h("div", {class: "card"}), tw = l.twin != null && linesById().get(l.twin), next = l.rows.find(r => r.m === C.addM(B.W.cur, 1));
   c.append(h("button", {class: "btn quiet back", onclick: () => go("budget")}, "‹ Back"),
     h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name),
-    h("div", {class: "muted", style: "font-size:13px"}, `Transfer ${l.dir === "in" ? "in" : "out"} · ${ownerLabel(l.owner)} · no forecast`),
+    h("div", {class: "muted", style: "font-size:var(--t-quiet)"}, `Transfer ${l.dir === "in" ? "in" : "out"} · ${ownerLabel(l.owner)} · no forecast`),
     h("div", {class: "tiles", style: "grid-template-columns:1fr"}, tile("Last 12 Months", money(C.register(D, l).total), l.dir === "in" ? "moved in" : "moved out")), checkBoxes(l),
     h("p", {class: "muted xfernote"}, "Money moving between accounts, so it isn't income or spending and no total counts it.",
       tw ? h("span", null, " The other half is ", h("b", null, lname(tw)), ` on ${ownerLabel(tw.owner)}.`) : null,
@@ -334,7 +334,7 @@ function lineDetail(l){
   const c = h("div", {class: "card"}), was = C.register(D, l).total, diff = Math.round(l.next12 - was);
   c.append(h("button", {class: "btn quiet back", onclick: () => go("budget")}, "‹ Back"),
     h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name),
-    h("div", {class: "muted", style: "font-size:13px"}, `${l.dir === "in" ? "Cash Inflow" : "Cash Outflow"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`),
+    h("div", {class: "muted", style: "font-size:var(--t-quiet)"}, `${l.dir === "in" ? "Cash Inflow" : "Cash Outflow"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`),
     h("div", {class: "tiles three"},
       tile("Next 12 Months", money(l.next12), `forecast, ${C.mLabel(C.addM(B.W.cur, 1))} – ${C.mLabel(C.addM(B.W.cur, 12))}`),
       tile("Last 12 Months", money(was), l.dir === "in" ? "came in" : "actually spent"),
@@ -507,7 +507,7 @@ function allowanceBox(){
     h("tr", {class: "total"}, h("td", null, "Left to split"), h("td", {class: "num"}, money(a.left))),
     h("tr", {class: "total"}, h("td", null, "Each person's share"), h("td", {class: "num"}, money(a.each)))));
   return h("details", {open: true}, h("summary", null, `How the allowance is worked out (${C.mLabel(B.W.cur)} pay, costs evened out over a year)`), t,
-    h("p", {class: "muted", style: "font-size:13px"}, `Tax set aside: ${money(-a.steps[1][1])} a month${later.map(([m, v]) => `, then ${money(v)} from ${C.mLabel(C.ym(m))}`).join("")}. What is left is split in two.`));
+    h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, `Tax set aside: ${money(-a.steps[1][1])} a month${later.map(([m, v]) => `, then ${money(v)} from ${C.mLabel(C.ym(m))}`).join("")}. What is left is split in two.`));
 }
 
 /* The transfer plan as this side sees it. The private side hangs its own accounts off its share of the pay; the shared plan never names them. */
@@ -530,14 +530,14 @@ function accounts(){
   const row = a => h("tr", {class: (a === sel ? "picked" : "") + (a.planned ? " can" : ""), onclick: a.planned ? () => pick(a) : null}, h("td", null, a.planned ? h("button", {type: "button", class: "lnk", "aria-pressed": String(a === sel)}, a.label) : a.label, h("div", {class: "onph"}, note(a))),
     h("td", {class: "num"}, money(a.bal)), h("td", {class: "num" + (a.state === "short" || a.state === "drift" ? " neg" : "")}, a.planned ? money(a.low.bal) : ""), h("td", {class: "num wide"}, a.planned ? dfmt(a.low.d) : ""), h("td", {class: "wide chk"}, note(a)));
   const groups = [...new Set(shown.map(a => a.owner))].sort((a, b) => (order[a] ?? 1) - (order[b] ?? 1)), n = list.filter(a => a.planned).length;
-  box.append(h("div", {class: "card acctc"}, h("h2", null, bad.length ? `${bad.length} of ${n} Accounts Need${bad.length === 1 ? "s" : ""} Attention` : "No Account Runs Short in the Next 12 Months"), h("div", {class: "tbl-scroll"}, h("table", {class: "acct"}, h("thead", null, h("tr", null, h("th", null, "Account"), h("th", {class: "num"}, "Now"), h("th", {class: "num"}, "Lowest Ahead"), h("th", {class: "num wide"}, "On"), h("th", {class: "wide chk"}, "Action"))),
+  box.append(h("div", {class: "card acctc"}, h("h2", null, bad.length ? `${bad.length} of ${n} Accounts Need${bad.length === 1 ? "s" : ""} ${bad.every(a => a.state === "short") ? money(-bad.reduce((t, a) => t + a.low.bal, 0)) + " Moved In" : "Attention"}` : "No Account Runs Short in the Next 12 Months"), h("div", {class: "tbl-scroll"}, h("table", {class: "acct"}, h("thead", null, h("tr", null, h("th", null, "Account"), h("th", {class: "num"}, "Now"), h("th", {class: "num"}, "Lowest Ahead"), h("th", {class: "num wide"}, "On"), h("th", {class: "wide chk"}, "Action"))),
     groups.map(o => h("tbody", null, groups.length > 1 ? h("tr", {class: "band " + (o === "joint" ? "b0" : "b1")}, h("th", {colspan: 5, scope: "rowgroup"}, ownerLabel(o))) : null, shown.filter(a => a.owner === o).sort((a, b) => idle.includes(a) - idle.includes(b) || by(a, b)).map(row))))),
     idle.length ? h("button", {type: "button", class: "btn", style: "margin-top:12px", "aria-expanded": String(idleOpen), onclick: () => { idleOpen = !idleOpen; render(); }}, idleOpen ? "Hide accounts not in the plan" : `Show ${idle.length} account${idle.length === 1 ? "" : "s"} not in the plan`) : null));
   if (sel){ const why = (sel.why || []).map(x => x.n > 1 ? `${x.n} × ${x.what}` : x.what).join(", ");
     const facts = [`Balance as at ${dfmt(sel.balDate)}${sel.bank ? `, from ${sel.bank} at the bank` : ""}.`, why ? `It runs short because of ${why}.` : "", sel.state === "short" && isFinite(sel.extra) && sel.extra < -sel.low.bal ? `Sending ${money(sel.extra)} more each month would also cover it.` : "", sel.cover ? `${sel.cover.label} has enough to cover it.` : ""].filter(Boolean).join(" ");
     box.append(h("div", {class: "card chart acctd"}, h("div", {class: "acchd"}, h("h2", null, `${sel.label}, Next 12 Months`), h("button", {type: "button", class: "btn", onclick: () => go("accounts", {})}, "Show all accounts")), h("p", null, facts), aheadChart(sel), movesTable(sel))); }
   else if (n){ const all = C.accountsTogether(list, D.today);
-    box.append(h("div", {class: "card chart acctd"}, h("h2", null, "All Accounts, Next 12 Months"), h("p", null, `The ${n} accounts above added together${all.cards ? ", less what is owed on the card" : ""}. Transfers between them cancel out, so they are left out.`), aheadChart(all), movesTable(all))); }
+    box.append(h("div", {class: "card chart acctd"}, h("h2", null, "All Accounts, Next 12 Months"), h("p", null, `${n > 1 ? `The ${n} accounts above added together` : "The account above"}${all.cards ? ", less what is owed on the card" : ""}.${n > 1 ? " Transfers between them cancel out, so they are left out." : ""}`), aheadChart(all), movesTable(all))); }
   box.append(h("p", {class: "how acctd"}, "Uneven bills are put on the day they were paid last year, or on the 1st if there wasn't one. Everyday spending is spread evenly over the month. Pay is taken on its usual day, or the Friday before a weekend."));
   return box;
 }
@@ -545,10 +545,10 @@ function aheadChart(a){
   const phone = innerWidth < 600, W = phone ? 400 : 900, Ht = 240, pl = 56, pr = 12, pt = 12, pb = 28, n = a.series.length, vs = a.series.map(x => x[1]).concat([0]);
   let lo = Math.min(...vs), hi = Math.max(...vs); const pad = (hi - lo) * 0.08 || 100; lo -= pad; hi += pad;
   const X = i => pl + i * (W - pl - pr) / Math.max(n - 1, 1), Y = v => pt + (hi - v) * (Ht - pt - pb) / (hi - lo), g = s("svg", {viewBox: `0 0 ${W} ${Ht}`, role: "img", "aria-label": `${a.label}, expected balance for the next 12 months. Lowest ${money(a.low.bal)} on ${dfmt(a.low.d)}`}), step = niceStep(hi - lo);
-  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step){ const z = Math.abs(v) < step / 1000; g.append(s("line", {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: z ? "var(--muted)" : "var(--line)", "stroke-width": z ? 1.5 : 0.6})); g.append(s("text", {x: pl - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--muted)"}, z ? "$0" : step % 1000 ? money(v) : kfmt(v))); }
-  a.series.forEach(([d], i) => { if (d.endsWith("-01") && +d.slice(5, 7) % (phone ? 3 : 2) === 1) g.append(s("text", {x: X(i), y: Ht - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--muted)"}, C.mLabel(d.slice(0, 7)))); });
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step){ const z = Math.abs(v) < step / 1000; g.append(s("line", {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: z ? "var(--quiet)" : "var(--line)", "stroke-width": z ? 1.5 : 0.6})); g.append(s("text", {x: pl - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--quiet)"}, z ? "$0" : step % 1000 ? money(v) : kfmt(v))); }
+  a.series.forEach(([d], i) => { if (d.endsWith("-01") && +d.slice(5, 7) % (phone ? 3 : 2) === 1) g.append(s("text", {x: X(i), y: Ht - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--quiet)"}, C.mLabel(d.slice(0, 7)))); });
   g.append(s("path", {d: a.series.map(([, v], i) => (i ? `H${X(i).toFixed(1)}V${Y(v).toFixed(1)}` : `M${X(0).toFixed(1)},${Y(v).toFixed(1)}`)).join(""), fill: "none", stroke: "var(--bal)", "stroke-width": 2}));
-  const li = a.series.findIndex(x => x[0] === a.low.d); if (li >= 0){ g.append(s("circle", {cx: X(li), cy: Y(a.low.bal), r: 5, fill: a.low.bal < 0 ? "var(--warn)" : "var(--bal)"})); }
+  const li = a.series.findIndex(x => x[0] === a.low.d); if (li >= 0){ g.append(s("circle", {cx: X(li), cy: Y(a.low.bal), r: 5, fill: a.low.bal < 0 ? "var(--danger)" : "var(--bal)"})); }
   hover(g, a.series.map(([d, v], i) => ({i, m: d, v})), X, Y, p => `${dfmt(p.m)}: ${money(p.v)}`, W);
   return g;
 }
@@ -778,7 +778,7 @@ function subscriptions(){
   box.append(h("div", {class: "card"}, h("h2", null, "Regular Payments"),
     h("p", null, `${live.length} regular payments found, about ${money(yr)} a year (${money(yr / 12)} a month). `,
       look.length ? h("strong", null, `${look.length} need a look.`) : "Nothing needs a look."),
-    h("p", {class: "muted", style: "font-size:13px"}, "Found from the last 13 months of bank data: the same payee, a steady amount, on a steady rhythm. Groceries, eating out, allowances and the mortgage are left out. A payment can look stopped when a card is replaced, until the new card has a few months of history.")));
+    h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, "Found from the last 13 months of bank data: the same payee, a steady amount, on a steady rhythm. Groceries, eating out, allowances and the mortgage are left out. A payment can look stopped when a card is replaced, until the new card has a few months of history.")));
   const cols = [["payee", "Payee"], ["rhythm", "How Often"], ["last", "Latest", true], ["yearly", "A Year", true], ["lastDate", "Last Paid"], ["next", "Next Expected"], ["line", "Line"], ["flags", "Check"]];
   const val = (r, k) => k === "line" ? ((lmap.get(r.line) || {}).name || "") : k === "flags" ? r.flags.length : k === "rhythm" ? r.every : r[k];
   const sorted = [...rows].sort((a, b) => { const x = val(a, subSort.k), y = val(b, subSort.k); return (x < y ? -1 : x > y ? 1 : 0) * subSort.dir; });
@@ -864,7 +864,7 @@ function scBar(){
   } else {
     if (scId !== "base"){ const nm = h("input", {type: "text", value: scName || "", "aria-label": "Scenario name"}); nm.addEventListener("input", () => { scName = nm.value; }); acts.append(nm); }
     acts.append(h("button", {class: "btn primary", onclick: scSave}, "Save"), h("button", {class: "btn", onclick: () => { scEdit = false; scDraft = null; scName = null; render(); }}, "Cancel"),
-      h("span", {class: "muted", style: "font-size:13px"}, scId === "base" ? "Saving changes the Base Case for both of you." : "The Base Case stays as it is."));
+      h("span", {class: "muted", style: "font-size:var(--t-quiet)"}, scId === "base" ? "Saving changes the Base Case for both of you." : "The Base Case stays as it is."));
   }
   bar.append(acts);
   return bar;
@@ -937,11 +937,11 @@ function superSection(){
     h("div", {class: "filters"}, h("label", null, "Extra before tax ", moneyInput(x, v => save({planned: Math.max(0, v || 0)}))), pick("Nothing extra", 0),
       R.useExpiring ? pick("Use the room that ends", R.useExpiring) : null, R.total ? pick("Use all the room", R.total) : null));
   if (E.over >= 1) c.append(h("p", {class: "neg"}, `This is ${money(E.over)} over the room left. Going over the cap means extra tax.`));
-  c.append(h("p", {style: "font-size:17px"}, x
+  c.append(h("p", {style: "font-size:var(--t-main)"}, x
     ? h("span", null, `${money(x)} into super costs about `, h("b", null, money(E.cost)), ` after tax and adds `, h("b", null, money(E.lands)), ` to super. In ${E.years} years that is about `, h("b", null, money(E.inSuper)), `, against `, h("b", null, money(E.onLoan)), " from putting the same cost on the home loan.")
     : "Choose an amount to compare it with putting the same money on the home loan."));
-  if (x) c.append(h("p", {class: "muted", style: "font-size:13px"}, `Super comes out ahead if it earns more than about ${E.breakEven.toFixed(1)}% a year. ${E.highTax > 0 ? `Includes ${money(E.highTax)} of extra high-income tax (Division 293). ` : ""}The full ${money(x)} goes in first and the tax comes back after the return.`));
-  c.append(h("p", {class: "muted", style: "font-size:13px"}, "Super is locked away until you can retire; money on the loan can be drawn back out. This shows the sums, not advice. Check the amount with the accountant first. It is not part of the forecast."));
+  if (x) c.append(h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, `Super comes out ahead if it earns more than about ${E.breakEven.toFixed(1)}% a year. ${E.highTax > 0 ? `Includes ${money(E.highTax)} of extra high-income tax (Division 293). ` : ""}The full ${money(x)} goes in first and the tax comes back after the return.`));
+  c.append(h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, "Super is locked away until you can retire; money on the loan can be drawn back out. This shows the sums, not advice. Check the amount with the accountant first. It is not part of the forecast."));
   box.append(c);
   const left = R.carry.map((k, i) => { let u = Math.max(0, x - R.capLeft); for (let j = 0; j < i; j++) u -= Math.min(u, R.carry[j].a); return k.a - Math.min(u, k.a); });
   box.append(h("div", {class: "grid2"},
@@ -949,7 +949,7 @@ function superSection(){
       h("thead", null, h("tr", null, h("th", null, "Year"), h("th", {class: "num"}, "Room"), h("th", {class: "num"}, "Left After the Extra"), h("th", null, "Use by"))),
       h("tbody", null, h("tr", null, h("td", null, `${fyName(S.fy)} cap`), h("td", {class: "num"}, money(R.capLeft)), h("td", {class: "num"}, money(Math.max(0, R.capLeft - x))), h("td", null, dfmt(end))),
         R.carry.map((k, i) => h("tr", null, h("td", null, fyName(k.y)), h("td", {class: "num"}, money(k.a)), h("td", {class: "num"}, money(left[i])), h("td", null, dfmt(`${k.y + 5}-06-30`))))))),
-      h("p", {class: "muted", style: "font-size:13px"}, "This year's cap fills first, then the oldest year.")),
+      h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, "This year's cap fills first, then the oldest year.")),
     h("div", {class: "card"}, h("h2", null, "Starting Figures"),
       numRow("Super balance", +S.balance || 0, v => save({balance: v || 0, balanceAt: D.today})),
       numRow(`Pay before tax, ${fyName(S.fy)}`, +S.gross || 0, v => save({gross: v || 0})),
@@ -957,7 +957,7 @@ function superSection(){
       numRow(`Employer super, all of ${fyName(S.fy)}`, +S.employer || 0, v => save({employer: v || 0})),
       slider("Super earns a year", +S.ret || 0, 0, 10, 0.5, v => v + "%", v => save({ret: v})),
       slider("Years ahead", +S.years || 20, 5, 30, 1, v => String(v), v => save({years: v})),
-      h("p", {class: "muted", style: "font-size:13px"}, `${S.source ? S.source + " " : ""}Loan rate ${rate}%, from the home loan section. Last changed by ${S._by || "—"}${S._at ? " on " + dfmt(S._at) : ""}.`))));
+      h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, `${S.source ? S.source + " " : ""}Loan rate ${rate}%, from the home loan section. Last changed by ${S._by || "—"}${S._at ? " on " + dfmt(S._at) : ""}.`))));
   if (Array.isArray(S.todo) && S.todo.length) box.append(h("div", {class: "card"}, h("h2", null, "To Do"), h("table", null, h("tbody", null, S.todo.map((t, i) => h("tr", null,
     h("td", {style: "width:1%;white-space:nowrap"}, h("button", {class: "switch", role: "switch", "aria-checked": String(!!t.done), "aria-label": `Done: ${t.t}`, onclick: () => save({todo: S.todo.map((q, j) => j === i ? Object.assign({}, q, {done: !q.done}) : q)})})),
     h("td", {class: t.done ? "muted" : ""}, t.t, t.done ? " (done)" : "")))))));
@@ -985,7 +985,7 @@ function loanSection(v){
   const minP = C.minRepayment(M.limit, M.rate, M.term);
   const base = C.payoff(bal, M.rate, now, J.W.cur), withX = C.payoff(bal, M.rate, now + mortExtra, J.W.cur);
   const intFY = (() => { const l = J.lines.find(x => x.key === "j_mort_int"); return l ? l.rows.filter(r => C.fyOf(r.m) === C.fyOf(J.W.cur) && r.m <= J.W.cur).reduce((s, r) => s + r.actual, 0) : 0; })();
-  box.append(h("p", {class: "muted", style: "font-size:13px"}, `Home loan balance as at ${dfmt(loan.balDate)} from PocketSmith · repayments are ${latest ? "the latest weekly payment over a year" : `the average of ${C.mLabel(lastFull[2])} to ${C.mLabel(lastFull[0])}`} · rate from settings`));
+  box.append(h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, `Home loan balance as at ${dfmt(loan.balDate)} from PocketSmith · repayments are ${latest ? "the latest weekly payment over a year" : `the average of ${C.mLabel(lastFull[2])} to ${C.mLabel(lastFull[0])}`} · rate from settings`));
   box.append(h("div", {class: "tiles"},
     tile("Loan Balance", money(bal), dfmt(loan.balDate)),
     tile("Paying Each Month", money(now), extraMine ? `${money(joint)} joint + ${money(extraMine)} from my money` : latest ? "The latest weekly payment × 52 ÷ 12" : "Average of the last three months"),
@@ -997,13 +997,13 @@ function loanSection(v){
   const saved = base.months !== Infinity && withX.months !== Infinity ? base.months - withX.months : 0;
   const c = h("div", {class: "card"}, h("h2", null, "What If We Paid Extra Each Month?"),
     h("div", {class: "filters"}, h("label", null, "Extra a month ", ex), h("label", null, "Interest rate % ", rate)),
-    h("p", {style: "font-size:17px"}, mortExtra > 0 && withX.end
+    h("p", {style: "font-size:var(--t-main)"}, mortExtra > 0 && withX.end
       ? h("span", null, `Paying ${money(mortExtra)} more a month clears the loan in `, h("b", null, mLong(withX.end)), `, ${saved} months sooner, and saves `, h("b", null, money(base.interest - withX.interest)), " of interest.")
       : `At today's pace the interest still to pay is about ${base.interest === Infinity ? "unknown" : money(base.interest)}.`),
-    h("p", {class: "muted", style: "font-size:13px"}, `The bank's minimum is ${money2(minP)} a month (${money(M.limit)} limit over ${M.term} months at ${M.rate}%). Paying extra into the loan can be drawn back out (redraw), so it also works as our rainy-day money. This shows the sums, not advice; check fees or fixed-rate limits with the bank.`));
+    h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, `The bank's minimum is ${money2(minP)} a month (${money(M.limit)} limit over ${M.term} months at ${M.rate}%). Paying extra into the loan can be drawn back out (redraw), so it also works as our rainy-day money. This shows the sums, not advice; check fees or fixed-rate limits with the bank.`));
   box.append(c);
   box.append(h("div", {class: "card chart"}, h("h2", null, "Loan Balance Over Time"), loanChart(bal, M.rate, now, mortExtra),
-    h("div", {class: "legend"}, h("span", null, h("i", {style: "background:var(--plan)"}), "Today's pace"), h("span", null, h("i", {style: "background:var(--accent)"}), "With the extra"))));
+    h("div", {class: "legend"}, h("span", null, h("i", {style: "background:var(--plan)"}), "Today's pace"), h("span", null, h("i", {style: "background:var(--action)"}), "With the extra"))));
   return box;
 }
 function loanChart(bal, rate, pay, extra){
@@ -1013,12 +1013,12 @@ function loanChart(bal, rate, pay, extra){
   const X = n => pl + n * (W - pl - pr) / maxN, Y = v => pt + (bal - v) * (Ht - pt - pb) / bal;
   const g = s("svg", {viewBox: `0 0 ${W} ${Ht}`, role: "img", "aria-label": "Loan balance chart"});
   const step = niceStep(bal);
-  for (let v = 0; v <= bal; v += step){ g.append(s("line", {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: "var(--line)", "stroke-width": .6})); g.append(s("text", {x: pl - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--muted)"}, kfmt(v))); }
+  for (let v = 0; v <= bal; v += step){ g.append(s("line", {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: "var(--line)", "stroke-width": .6})); g.append(s("text", {x: pl - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--quiet)"}, kfmt(v))); }
   const y0 = +B.W.cur.slice(0, 4), m0 = +B.W.cur.slice(5) - 1;
-  for (let n = 0; n <= maxN; n++){ if ((m0 + n) % 12 === 0 && ((y0 + (m0 + n) / 12) % 2 === 0)) g.append(s("text", {x: X(n), y: Ht - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--muted)"}, String(y0 + (m0 + n) / 12))); }
+  for (let n = 0; n <= maxN; n++){ if ((m0 + n) % 12 === 0 && ((y0 + (m0 + n) / 12) % 2 === 0)) g.append(s("text", {x: X(n), y: Ht - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--quiet)"}, String(y0 + (m0 + n) / 12))); }
   const path = arr => `M${X(0)},${Y(bal)}` + arr.map(p => `L${X(p.n).toFixed(1)},${Y(p.v).toFixed(1)}`).join("");
   g.append(s("path", {d: path(a), fill: "none", stroke: "var(--plan)", "stroke-width": 2.5}));
-  if (e) g.append(s("path", {d: path(e), fill: "none", stroke: "var(--accent)", "stroke-width": 2.5}));
+  if (e) g.append(s("path", {d: path(e), fill: "none", stroke: "var(--action)", "stroke-width": 2.5}));
   return g;
 }
 
@@ -1054,20 +1054,20 @@ function longtermSection(v){
       numRow(`${A}'s take-home a month`, p0.aTakeHome, v => set("aTakeHome", v)), numRow(`${biz} income a month (before tax)`, p0.biz, v => set("biz", v)),
       numRow("Joint loan repayment today", p0.fixedJoint, v => set("fixedJoint", v)), numRow(`${A}'s own top-up a month`, p0.top, v => set("top", v)),
       numRow("HECS owing now", p0.hecs, v => set("hecs", v)), numRow("HECS added each study year", p0.hecsNew, v => set("hecsNew", v))),
-    h("p", {class: "muted", style: "font-size:12px"}, `Base Case last changed by ${base._by || "—"}${base._at ? " on " + dfmt(base._at) : ""}.`));
+    h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, `Base Case last changed by ${base._by || "—"}${base._at ? " on " + dfmt(base._at) : ""}.`));
   if (!scEdit) rail.querySelectorAll("input,select").forEach(x => { x.disabled = true; x.title = "Press Edit to change"; });
   const first = sc.all[0] || {};
   const res = h("div");
   const tried = Object.keys(ltTry).length;
   if (tried) res.append(h("div", {class: "banner", id: "trying"}, `Trying ${tried} change${tried === 1 ? "" : "s"}. Nothing is saved.`, h("button", {class: "btn", onclick: () => { ltTry = {}; render(); }}, "Back to the plan")));
-  res.append(h("p", {class: "muted", style: "font-size:13px"}, `From ${C.mLabel(start)}, loan balance ${money(bal)} (${dfmt(loan && loan.balDate)}), rate ${p.rate}%. Today's dollars: no inflation or pay rises. Tax: resident rates from 1 July 2026, Medicare, 2025-26 HECS; accountant to confirm. Repayments stay as they are until ${p.holdUntil ? mLong(p.holdUntil) : "now"}.`));
+  res.append(h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, `From ${C.mLabel(start)}, loan balance ${money(bal)} (${dfmt(loan && loan.balDate)}), rate ${p.rate}%. Today's dollars: no inflation or pay rises. Tax: resident rates from 1 July 2026, Medicare, 2025-26 HECS; accountant to confirm. Repayments stay as they are until ${p.holdUntil ? mLong(p.holdUntil) : "now"}.`));
   res.append(h("div", {class: "tiles"},
     tile("Loan Gone", when(sc), sc.end ? `${Math.floor(months(sc) / 12)} years ${months(sc) % 12} months` : ""),
     tile("At Today's Pace", when(pace), sc.end && pace.end ? `${months(pace) - months(sc)} months later` : ""),
     tile("Interest to Pay", money(sc.interest), `Minimum only: ${money(mn.interest)}`),
     tile("Spare Cash This Month", money(first.free + 0), "After costs, personal money and the minimum repayment", first.free < 0)));
   res.append(h("div", {class: "card chart"}, h("h2", null, "Loan Balance, Year by Year"), ltChart(sc, mn, pace, p, bal),
-    h("div", {class: "legend"}, h("span", null, h("i", {style: "background:var(--accent)"}), "These choices"), h("span", null, h("i", {style: "background:var(--plan)"}), "Today's pace"), h("span", null, h("i", {style: "background:var(--bal);opacity:.6"}), "Minimum only"), h("span", null, "● Workbook plan"))));
+    h("div", {class: "legend"}, h("span", null, h("i", {style: "background:var(--action)"}), "These choices"), h("span", null, h("i", {style: "background:var(--plan)"}), "Today's pace"), h("span", null, h("i", {style: "background:var(--bal);opacity:.6"}), "Minimum only"), h("span", null, "● Workbook plan"))));
   res.append(datesCard(sc, p), choicesCard(p0, M, start, bal));
   res.append(splitBox(first, p, A, Bn));
   res.append(incomeTables(sc, p, A, Bn, biz));
@@ -1081,13 +1081,13 @@ function choicesCard(p, M, start, bal){
   const signed = (v, up, down) => v == null ? "—" : Math.abs(v) < 50 ? "No change" : `${money(Math.round(Math.abs(v) / 100) * 100)} ${v > 0 ? up : down}`;
   const row = c => h("tr", null,
     h("td", null, h("button", {class: "switch", role: "switch", "aria-checked": String(c.on), "aria-label": c.name, onclick: () => { const st = Object.assign({}, ltTry); if (c.on === c.plan) st[c.id] = !c.on; else delete st[c.id]; ltTry = st; render(); }})),
-    h("td", null, c.name), h("td", {class: "num" + (c.worth < -50 ? " neg" : "")}, signed(c.worth, "better", "worse")), h("td", {class: "num"}, mon(c.months)), h("td", {class: "num hide-sm"}, signed(c.interest, "more", "less")));
+    h("td", null, c.name), h("td", {class: "num"}, signed(c.worth, "better", "worse")), h("td", {class: "num"}, mon(c.months)), h("td", {class: "num hide-sm"}, signed(c.interest, "more", "less")));
   const part = (title, rows) => rows.length ? [h("tr", null, h("th", {colspan: 5, scope: "rowgroup"}, title)), ...rows.map(row)] : [];
   return h("div", {class: "card", id: "choices"}, h("h2", null, "What Each Choice Costs"),
-    h("p", {class: "muted", style: "font-size:13px"}, "Each one compared with the same plan without it, biggest first. Flick a switch to see it in the figures and chart above."),
+    h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, "Each one compared with the same plan without it, biggest first. Flick a switch to see it in the figures and chart above."),
     h("div", {class: "tbl-scroll"}, h("table", null, h("thead", null, h("tr", null, h("th", null, "On"), h("th", null, "Choice"), h("th", {class: "num"}, `By End of ${y}`), h("th", {class: "num"}, "Loan Gone"), h("th", {class: "num hide-sm"}, "Interest"))),
       h("tbody", null, ...part("In the plan", list.filter(c => c.plan)), ...part("Things to try", list.filter(c => !c.plan))))),
-    h("p", {class: "muted", style: "font-size:12px"}, `“By end of ${y}” is the difference in cash put aside, less the loan and HECS still owing. Savings are assumed to earn no interest.`));
+    h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, `“By end of ${y}” is the difference in cash put aside, less the loan and HECS still owing. Savings are assumed to earn no interest.`));
 }
 function datesCard(sc, p){
   return h("div", {class: "card", id: "keydates"}, h("h2", null, "Key Dates"),
@@ -1123,27 +1123,27 @@ function ltChart(sc, mn, pace, p, bal){
   const X = t => pl + (t - t0) * (W - pl - pr) / (t1 - t0), Y = v => pt + (top - v) * (Ht - pt - pb) / top;
   const g = s("svg", {viewBox: `0 0 ${W} ${Ht}`, role: "img", "aria-label": "Long-term loan balance"});
   const step = niceStep(top);
-  for (let v = 0; v <= top; v += step){ g.append(s("line", {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: "var(--line)", "stroke-width": .6})); g.append(s("text", {x: pl - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--muted)"}, kfmt(v))); }
-  for (let y = Math.ceil(t0); y <= t1; y++) if ((t1 - t0) < 14 || y % 2 === 0) g.append(s("text", {x: X(y), y: Ht - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--muted)"}, String(y)));
+  for (let v = 0; v <= top; v += step){ g.append(s("line", {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: "var(--line)", "stroke-width": .6})); g.append(s("text", {x: pl - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--quiet)"}, kfmt(v))); }
+  for (let y = Math.ceil(t0); y <= t1; y++) if ((t1 - t0) < 14 || y % 2 === 0) g.append(s("text", {x: X(y), y: Ht - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--quiet)"}, String(y)));
   const path = rows => `M${X(t0)},${Y(bal)}` + rows.map(r => `L${X(r.t).toFixed(1)},${Y(r.bal).toFixed(1)}`).join("");
   g.append(s("path", {d: path(mn.rows), fill: "none", stroke: "var(--bal)", "stroke-width": 2, opacity: .6, "stroke-dasharray": "5 4"}));
   g.append(s("path", {d: path(pace.rows), fill: "none", stroke: "var(--plan)", "stroke-width": 2}));
-  g.append(s("path", {d: path(sc.rows), fill: "none", stroke: "var(--accent)", "stroke-width": 3}));
-  for (const [y, v] of p.plan || []) if (y + 1 - 1 / 12 >= t0 && y < t1) g.append(s("circle", {cx: X(y + 1 - 1 / 12 + 1 / 12), cy: Y(v), r: 4, fill: "none", stroke: "var(--muted)", "stroke-width": 1.5}));
+  g.append(s("path", {d: path(sc.rows), fill: "none", stroke: "var(--action)", "stroke-width": 3}));
+  for (const [y, v] of p.plan || []) if (y + 1 - 1 / 12 >= t0 && y < t1) g.append(s("circle", {cx: X(y + 1 - 1 / 12 + 1 / 12), cy: Y(v), r: 4, fill: "none", stroke: "var(--quiet)", "stroke-width": 1.5}));
   const idx = sc.rows.map((r, i) => ({i, r, v: r.bal}));
   hover(g, idx, i => X(sc.rows[i].t), Y, q => `${MS[q.r.m]} ${q.r.y}: ${money(q.v)}${q.r.carHit ? " (car)" : ""}`, W);
   return g;
 }
 function splitBox(r, p, A, Bn){
   if (!r || !r.moneyIn) return h("div");
-  const parts = [["Home loan from joint money", r.pay - (r.top || 0), "var(--bal)"], ["Personal money", r.personal, "#B7791F"], ["Joint costs and school", r.living + r.school, "#2C8C8C"],
-    ["Extraordinary", r.oneoff, "#C8553D"], ["Held back for tax and HECS", r.hold, "#7A4FA3"], ["Left over", r.left, "var(--plan)"]];
+  const parts = [["Home loan from joint money", r.pay - (r.top || 0), "var(--bal)"], ["Personal money", r.personal, "var(--cat-1)"], ["Joint costs and school", r.living + r.school, "var(--cat-2)"],
+    ["Extraordinary", r.oneoff, "var(--cat-3)"], ["Held back for tax and HECS", r.hold, "var(--cat-4)"], ["Left over", r.left, "var(--plan)"]];
   const tot = parts.reduce((s, x) => s + Math.max(x[1], 0), 0) || 1;
   return h("div", {class: "card"}, h("h2", null, `Where This Month's Money Goes (${money(r.moneyIn)} in)`),
     h("div", {class: "bar", role: "img", "aria-label": "Monthly split"}, ...parts.map(([k, v, c]) => h("span", {title: `${k}: ${money(v)}`, style: `width:${Math.max(v, 0) / tot * 100}%;background:${c}`}))),
     h("table", null, h("tbody", null, ...parts.map(([k, v, c]) => h("tr", null, h("td", null, h("i", {style: `display:inline-block;width:10px;height:10px;background:${c};margin-right:8px`}), k), h("td", {class: "num"}, money(v)))),
       r.short ? h("tr", null, h("td", {class: "neg"}, "Short this month"), h("td", {class: "num neg"}, money(r.short))) : null)),
-    !r.top ? null : h("p", {class: "muted", style: "font-size:12px"}, `${A}'s own top-up of ${money(r.top)} comes from personal money, so it is counted in repayments but not in this bar.`));
+    !r.top ? null : h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, `${A}'s own top-up of ${money(r.top)} comes from personal money, so it is counted in repayments but not in this bar.`));
 }
 function incomeTables(sc, p, A, Bn, biz){
   const y0 = sc.all[0] ? sc.all[0].y : 2027, rows = L.incomeByYear(sc, p, Math.max(y0, 2027), Math.max(y0, 2027) + 11);

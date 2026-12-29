@@ -1,0 +1,28 @@
+/* Numbat design tokens, v1 (KK's hierarchy rules, 29 Dec 2026). The ONLY place a colour or text size is written.
+   Each token has one job. Before using one, check its "never" list; if a colour already has a job, find another way. */
+:root{
+  /* three text sizes, two weights (400 and 700), the same at every width */
+  --t-main:20px;   /* the answer: page or card title, headline figure. Never table cells or buttons */
+  --t-body:15px;   /* everything people read: names, figures, group bands (bold), buttons */
+  --t-quiet:13px;  /* second lines and notes in --quiet, never bold; also table column headers, bold in --ink */
+
+  --bg:#FAFAFA; --card:#FFFFFF;
+  --ink:#242424;     /* all main text and every figure, negatives included */
+  --quiet:#616161;   /* quiet text. The lightest grey that passes 4.5:1 on every surface here. Never bold or clickable */
+  --head:#F0F0F0;    /* table header, hover */
+  --select:#E6E6E6;  /* the one picked row or button, always with an --ink bar or bold. Never hover, headers or groups */
+  --line:#D1D1D1;    /* frames and row lines */
+  --action:#0F548C; --on-action:#FFFFFF;   /* main buttons, links in body text, focus, active tab underline. Never text in a table */
+  --joint:#F7EDE8; --indiv:#E8F0F8;        /* group bands and group marks only. Never data rows, picked rows or links */
+  --danger:#B42318;  /* a shortfall, an error, late or delete, always beside a word. Never an ordinary negative number */
+  --ok:#1A7F37; --on-ok:#FFFFFF;           /* something has been done (saved, verified). Never "this row is fine" */
+  /* chart marks only */
+  --bal:#1F4A7D; --in:#2E7D5B; --out:#8C8C8C; --plan:#6B6B6B; --cat-1:#B7791F; --cat-2:#2C8C8C; --cat-3:#A8487A; --cat-4:#7A4FA3;
+  --flag:#FFE58A; --on-flag:#3B2F00;       /* the test mode strip */
+  --shadow:0 1px 2px rgba(0,0,0,.14), 0 0 2px rgba(0,0,0,.12);
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#1B1B1B; --card:#2F2F2F; --ink:#F2F2F2; --quiet:#ADADAD; --head:#262626; --select:#3D3D3D; --line:#555555;
+  --action:#7FB6E6; --on-action:#1A1A1A; --joint:#3D302A; --indiv:#2A3440; --danger:#FF8A7A; --ok:#6FD38A; --on-ok:#1A1A1A;
+  --bal:#7FB3E3; --in:#5FC39A; --out:#9A9A9A; --plan:#BDBDBD; --cat-1:#D9A24A; --cat-2:#58B5B5; --cat-3:#D987AE; --cat-4:#B08FD6;
+}}

@@ -2,14 +2,15 @@
 const {chromium} = require("playwright"); const http = require("http"); const fs = require("fs"); const path = require("path");
 const root = path.resolve(__dirname, "../.."); const out = process.argv[2] || "/tmp/numbat-shots";
 fs.mkdirSync(out, {recursive: true});
-const types = {".html": "text/html", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json"};
+const types = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json"};
+const uiCheck = require("./ui-check.js"); const seen = new Set();
 const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split("?")[0]); if (p.endsWith("/")) p += "index.html";
   if (p === "/vendor/supabase.js") p = "/tests/browser/fake-supabase.js";
   const f = path.join(root, p); if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
   r.writeHead(200, {"content-type": types[path.extname(f)] || "text/plain"}); fs.createReadStream(f).pipe(r); }).listen(8765);
 (async () => {
   const b = await chromium.launch(); const errors = []; let fails = 0; const jobs = [];   // each job has its own browser context, so they run side by side
-  const views = ["overview", "budget", "budget?line=4", "spending?line=7", "transactions", "subscriptions", "plans", "mortgage", "longterm", "super", "transfers"];
+  const views = ["overview", "budget", "budget?line=4", "spending?line=7", "transactions", "subscriptions", "plans", "mortgage", "longterm", "super", "transfers", "accounts"];
   for (const [w, hgt] of [[384, 800], [720, 900], [1360, 900]]) for (const scheme of ["light", "dark"]) for (const who of ["kk", "b"]) {
     if (who === "b" && (scheme === "dark" || w === 720)) continue;
     jobs.push(async () => {
@@ -21,6 +22,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
       await pg.waitForTimeout(150);
       const sw = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (sw > 1) { fails++; console.log(`SIDEWAYS SCROLL ${sw}px at ${w} ${scheme} ${who} ${v}`); }
+      for (const m of await pg.evaluate(uiCheck)){ const k = v + m; if (seen.has(k)) continue; seen.add(k); fails++; console.log(`HIERARCHY ${v} ${w} ${scheme}: ${m}`); }
       if (w === 1360 && /^(budget|spending)/.test(v)) { const g = await pg.evaluate(() => { const d = document.querySelector(".detail"), r = e => e.getBoundingClientRect(); return {over: document.documentElement.scrollHeight - innerHeight, out: r(document.querySelector("#signout")).bottom <= innerHeight, lap: r(d).bottom <= r(document.querySelector("footer")).top + 1, inner: !/line=/.test(location.hash) || d.scrollHeight > d.clientHeight}; });
         if (g.over > 0 || !g.out || !g.lap || !g.inner) { fails++; console.log(`PAGE SCROLL at ${w} ${who} ${v}: ${JSON.stringify(g)}`); } }
       if (/^budget/.test(v)) { const wrapped = await pg.evaluate(() => { const ns = [...document.querySelectorAll(".list button.ln .nm")].filter(n => n.offsetParent); if (!ns.length) return 0; const b = ns[0].closest("button"), old = ns[0].textContent, h0 = b.offsetHeight; ns[0].textContent = "A very long account name that cannot fit in the column ".repeat(4); const bad = b.offsetHeight !== h0 || ns[0].scrollWidth <= ns[0].clientWidth; ns[0].textContent = old; return bad ? 1 : 0; });
@@ -87,7 +89,6 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     await pg.goto("http://localhost:8765/?who=kk#accounts"); await pg.waitForSelector(".acct"); await sd("All"); if (!/Secret weekly/.test(await txt())) bad("own account missing on All"); await pg.screenshot({path: `${out}/accounts.png`, fullPage: true});
     if (await pg.locator(".acct .picked").count() || !/All Accounts, Next 12 Months/.test(await txt()) || !/Debit\s+Credit/.test(await txt())) bad("an account is picked on arrival, or no combined chart"); if (await pg.locator(".chart svg path").count() < 1 || !/What Comes Next/.test(await txt())) bad("no chart or moves"); await pg.locator(".acct .lnk", {hasText: "Card"}).click(); await pg.waitForTimeout(100); if (!/Card, Next 12 Months/.test(await txt())) bad("picking an account"); await pg.screenshot({path: `${out}/accounts-picked.png`, fullPage: true});
     { const g = await pg.locator(".acct .band").allInnerTexts(); if (g.join() !== "Joint,Mine") bad("groups: " + g); if (await pg.locator(".acct td.chk [aria-label=Fine]").count() < 1 || !/a month more than it gets/.test(await txt())) bad("no tick or comment"); }
-    { const v = await pg.evaluate(() => { const sz = new Set(), co = new Set(); document.querySelectorAll("main .acct *, main .acctd *").forEach(e => { if (e.closest("svg,h2") || ![...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()) || !e.offsetParent) return; const c = getComputedStyle(e); sz.add(c.fontSize); co.add(c.color); }); return [[...sz], [...co]]; }); if (v[0].length > 1 || v[1].length > 2) bad("hierarchy: sizes " + v[0] + "; colours " + v[1]); }
     if (/Home loan/.test(await txt()) || !/Joint card at the bank/.test(await txt())) bad("plan names, or an account outside the plan showing"); await pg.getByText("Show 1 account not in the plan").click(); if (!/Home loan/.test(await txt())) bad("hidden accounts do not open"); await pg.getByText("Hide accounts not in the plan").click();
     await sd("Joint"); if (/My everyday|Secret/.test(await txt())) bad("PRIVACY on Joint"); await sd("Mine"); if (/Joint everyday/.test(await txt())) bad("joint account on Mine");
     await pg.setViewportSize({width: 384, height: 800}); await sd("All"); if (await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) > 1) bad("sideways scroll on a phone"); await pg.screenshot({path: `${out}/accounts-phone.png`, fullPage: true}); await pg.setViewportSize({width: 1360, height: 900});
