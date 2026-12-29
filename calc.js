@@ -388,7 +388,7 @@ function monthRows(a){
   const by = new Map();
   for (const [d, v] of a.series){ const m = d.slice(0, 7), r = by.get(m); if (!r) by.set(m, {m, in: 0, out: 0, low: v, lowOn: d, end: v}); else { if (v < r.low - 0.005){ r.low = v; r.lowOn = d; } r.end = v; } }
   for (const e of a.ev){ const r = by.get(new Date(e.t).toISOString().slice(0, 7)); if (r) r[e.amt > 0 ? "in" : "out"] += Math.abs(e.amt); }
-  return [...by.values()];
+  const out = [...by.values()]; out.forEach((r, i) => { r.open = i ? out[i - 1].end : r.end - r.in + r.out; }); return out;
 }
 /* What makes up each month (KK 29 Dec 2026): one row a forecast or transfer, its amount in every month, biggest first. */
 function monthLines(a){
