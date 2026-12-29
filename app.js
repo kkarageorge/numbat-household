@@ -1200,7 +1200,7 @@ function start(){
   history.scrollRestoration = "manual"; if (!history.state || history.state.n == null) history.replaceState({n: 0}, ""); at = history.state.n; $("#back").disabled = at < 1;
   $("#back").addEventListener("click", () => history.back());
   parseRoute();
-  window.addEventListener("hashchange", () => { places[at] = scrollY; const back = track(); parseRoute(); render(); if (back) scrollTo(0, places[at] || 0); else if (route.view !== "budget") scrollTo(0, 0); });
+  window.addEventListener("hashchange", () => { places[at] = scrollY; const back = track(), was = route.view; parseRoute(); render(); if (back) scrollTo(0, places[at] || 0); else if (route.view !== "budget" && !(route.view === "accounts" && was === "accounts")) scrollTo(0, 0); });   // Monthly, Daily and picking an account stay where the reader is
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && D && !H.test) refresh(true); });
   window.addEventListener("online", () => refresh(true));
   refresh(true);
