@@ -971,13 +971,15 @@ function longtermSection(v){
   const res = h("div");
   const tried = Object.keys(ltTry).length;
   if (tried) res.append(h("div", {class: "banner", id: "trying"}, `Trying ${tried} change${tried === 1 ? "" : "s"}. Nothing is saved.`, h("button", {class: "btn", onclick: () => { ltTry = {}; render(); }}, "Back to the plan")));
-  // the answer is the title: when it is gone, against carrying on as now
-  const d = months(pace) - months(sc), span = n => [Math.floor(n / 12) && `${Math.floor(n / 12)} Year${Math.floor(n / 12) === 1 ? "" : "s"}`, n % 12 && `${n % 12} Month${n % 12 === 1 ? "" : "s"}`].filter(Boolean).join(" ");
-  const title = !sc.end ? "The Home Loan Is Not Gone Within 40 Years" : `The Home Loan Is Gone in ${when(sc)}${!pace.end || !d ? "" : `, ${span(Math.abs(d))} ${d > 0 ? "Sooner" : "Later"} Than at Today's Repayments`}`;
-  const fig = (k, v) => h("div", null, h("span", null, k), v), saved = pace.interest - sc.interest;
+  // both dates in the title, today's repayments first: the earlier one rests on assumptions nobody has agreed to yet (30 Dec 2026)
+  const same = pace.end && sc.end && months(pace) === months(sc), never = "Not Gone Within 40 Years";
+  const title = `The Home Loan Is ${pace.end ? "Gone in " + when(pace) : never} at Today's Repayments${same ? "" : `, or ${sc.end ? when(sc) : never} with These Choices`}`;
+  const rests = [p.share > 0 && `${p.share}% of spare cash goes into the loan from July 2027`, p.top > 0 && `${money(p.top)} extra a month`, p.lump > 0 && `a ${money(p.lump)} lump sum each July`, p.bStart && `${Bn} starts earning in ${p.bStart}`, p.carCost > 0 && `a ${money(p.carCost)} car in ${p.carYear} comes out of the loan`, `joint expenses stay at ${money(p.expenses)} a month`].filter(Boolean);
+  const fig = (k, v) => h("div", null, h("span", null, k), v);
   res.append(h("div", {class: "card chart", id: "loan"}, h("h2", null, title),
-    h("div", {class: "sum figs"}, fig("Owing Now", money(bal)), fig("Paying Each Month", money(M.paceMonthly)), fig("Interest Still to Pay", money(sc.interest)), pace.end ? fig(saved >= 0 ? "Interest Saved" : "Extra Interest", money(Math.abs(saved))) : null),
+    h("div", {class: "sum figs"}, fig("Owing Now", money(bal)), fig("Paying Each Month", money(M.paceMonthly)), pace.end ? fig("Interest at Today's Repayments", money(pace.interest)) : null, fig("Interest with These Choices", money(sc.interest))),
     ltChart(sc, pace, bal), h("div", {class: "legend"}, h("span", null, h("i", {style: "background:var(--bal)"}), "These choices"), h("span", null, h("i", {style: "background:var(--out)"}), "Today's repayments")),
+    h("p", {id: "rests"}, `These choices are starting assumptions, not decisions: ${rests.join("; ")}.`),
     h("p", {class: "muted", style: "font-size:var(--t-quiet);margin-bottom:0"}, `Loan balance at ${dfmt(loan && loan.balDate)}, rate ${p.rate}%. The bank's minimum is ${money(L.minRepay(p, M))} a month. Extra repayments can be drawn back out. In today's dollars, with no inflation or pay rises; tax at rates from 1 July 2026, for the accountant to confirm.`)));
   res.append(datesCard(sc, p), choicesCard(p0, M, start, bal), incomeCard(sc, p, A, Bn, biz));
   return h("div", {class: "lt"}, rail, res);

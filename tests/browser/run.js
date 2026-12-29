@@ -134,7 +134,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#longterm"); await pg.waitForSelector(".sctab"); await pg.locator("#sides button", {hasText: "All"}).first().click(); console.log("super: Mine only, room, cap warning and save work"); }
   { const bad = m => { fails++; console.log("CHOICES:", m); }; await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#longterm"); await pg.waitForSelector("#choices");
     const gone = () => pg.locator("#loan h2").textContent(), calls = () => pg.evaluate(() => window.__calls.length), g0 = await gone(), c0 = await calls();
-    if (!/^The Home Loan Is Gone in \w+ \d{4}, .* Than at Today's Repayments$/.test(await gone())) bad("no answer in the title: " + await gone()); if (await pg.locator("#keydates li.main").count() !== 1) bad("loan missing from the key dates");
+    if (!/^The Home Loan Is Gone in \w+ \d{4} at Today's Repayments, or \w+ \d{4} with These Choices$/.test(await gone()) || !/not decisions: 60% of spare cash/.test(await pg.textContent("#rests"))) bad("no answer in the title: " + await gone()); if (await pg.locator("#keydates li.main").count() !== 1) bad("loan missing from the key dates");
     if (!/\$3,250$/.test(await pg.locator("#loan .figs > div").nth(1).textContent())) bad("latest weekly payment not used");
     const car = pg.locator("#choices tr:has-text('Replacing the car') .switch"); await car.click(); await pg.waitForTimeout(100);
     if (await gone() === g0 || !(await pg.locator("#trying").count()) || /Car replaced/.test(await pg.textContent("#keydates"))) bad("switching the car off changed nothing");
