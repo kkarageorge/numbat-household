@@ -303,7 +303,7 @@ function accountsAhead(D, tree, timing, side){
   const acc = new Map((D.accounts || []).filter(a => a.bal != null).map(a => [a.id, {id: a.id, label: a.label, owner: a.owner, role: a.role, bal: +a.bal, balDate: String(a.balDate).slice(0, 10), ev: [], planned: false}]));
   // 29 Dec 2026: payments still pending count too, or the balance looks days old. Ones on or before the last settled day are already in it.
   const pend = (D.pending || []).map(p => ({d: String(p[1]).slice(0, 10), amt: +p[2], id: p[4]})), spent = new Map();
-  for (const a of acc.values()){ const mine = pend.filter(p => p.id === a.id && p.d > a.balDate); if (!mine.length) continue;
+  for (const a of acc.values()){ const mine = pend.filter(p => p.id === a.id && p.d > a.balDate && !(D.txns || []).some(x => x[4] === a.id && Math.abs(+x[2] - p.amt) < 0.005 && String(x[1]).slice(0, 10) >= p.d)); if (!mine.length) continue;
     a.bal = Math.round((a.bal + mine.reduce((t, p) => t + p.amt, 0)) * 100) / 100; a.balDate = mine.map(p => p.d).sort().pop(); a.pending = mine.length;
     spent.set(a.id, mine.filter(p => p.amt < 0 && !pend.some(o => o.id !== p.id && Math.abs(o.amt + p.amt) < 0.005)).reduce((t, p) => t - p.amt, 0)); }
   const put = (id, t, amt, what, kind) => { const a = acc.get(id); if (!a) return; a.planned = true; if (amt && t <= end && t >= today && !(t === today && a.balDate === D.today)) a.ev.push({t, amt, what, kind}); };
@@ -331,7 +331,7 @@ function accountsAhead(D, tree, timing, side){
     ids.forEach((id, i) => { const part = v => ids.length === 1 ? v : i === 0 ? Math.min(v, least) : i === 1 ? Math.max(v - least, 0) : 0, vs = full.map(part), lo = Math.min(...vs), even = lo > 0 && Math.max(...vs) <= lo * 1.5;
       for (const r of rows){ let v = part(r.m === cur ? r.left : r.forecast);
         if (r.m === cur && v > 0){ const used = Math.min(v, spent.get(id) || 0); v -= used; if (used) spent.set(id, spent.get(id) - used); }   // pending spending is part of this month's
-        if (!(v > 0)) continue;
+        if (!(v > (r.m === cur ? 1 : 0))) continue;
         if (even){ const a = r.m === cur ? today + day : at(r.m + "-01"), z = at(r.m + "-01") + (dim(r.m) - 1) * day, n = Math.round((z - a) / day) + 1; if (n > 0) for (let t = a; t <= z; t += day) put(id, t, -v / n, l.name, "spread"); }
         else put(id, r.m === cur ? Math.max(today + day, payD(r.m, lastDay(l.id, r.m))) : payD(r.m, lastDay(l.id, r.m)), -v, l.name, "bill"); } });
   }

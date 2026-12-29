@@ -541,11 +541,11 @@ function accounts(){
   return box;
 }
 function aheadChart(a){
-  const W = 900, Ht = 240, pl = 56, pr = 12, pt = 12, pb = 28, n = a.series.length, vs = a.series.map(x => x[1]).concat([0]);
+  const phone = innerWidth < 600, W = phone ? 400 : 900, Ht = 240, pl = 56, pr = 12, pt = 12, pb = 28, n = a.series.length, vs = a.series.map(x => x[1]).concat([0]);
   let lo = Math.min(...vs), hi = Math.max(...vs); const pad = (hi - lo) * 0.08 || 100; lo -= pad; hi += pad;
   const X = i => pl + i * (W - pl - pr) / Math.max(n - 1, 1), Y = v => pt + (hi - v) * (Ht - pt - pb) / (hi - lo), g = s("svg", {viewBox: `0 0 ${W} ${Ht}`, role: "img", "aria-label": `${a.label}, expected balance for the next 12 months. Lowest ${money(a.low.bal)} on ${dfmt(a.low.d)}`}), step = niceStep(hi - lo);
   for (let v = Math.ceil(lo / step) * step; v <= hi; v += step){ const z = Math.abs(v) < step / 1000; g.append(s("line", {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: z ? "var(--muted)" : "var(--line)", "stroke-width": z ? 1.5 : 0.6})); g.append(s("text", {x: pl - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--muted)"}, z ? "$0" : step % 1000 ? money(v) : kfmt(v))); }
-  a.series.forEach(([d], i) => { if (d.endsWith("-01") && +d.slice(5, 7) % 2) g.append(s("text", {x: X(i), y: Ht - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--muted)"}, C.mLabel(d.slice(0, 7)))); });
+  a.series.forEach(([d], i) => { if (d.endsWith("-01") && +d.slice(5, 7) % (phone ? 3 : 2) === 1) g.append(s("text", {x: X(i), y: Ht - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--muted)"}, C.mLabel(d.slice(0, 7)))); });
   g.append(s("path", {d: a.series.map(([, v], i) => (i ? `H${X(i).toFixed(1)}V${Y(v).toFixed(1)}` : `M${X(0).toFixed(1)},${Y(v).toFixed(1)}`)).join(""), fill: "none", stroke: "var(--bal)", "stroke-width": 2}));
   const li = a.series.findIndex(x => x[0] === a.low.d); if (li >= 0){ g.append(s("circle", {cx: X(li), cy: Y(a.low.bal), r: 5, fill: a.low.bal < 0 ? "var(--warn)" : "var(--bal)"})); }
   hover(g, a.series.map(([d, v], i) => ({i, m: d, v})), X, Y, p => `${dfmt(p.m)}: ${money(p.v)}`, W);
