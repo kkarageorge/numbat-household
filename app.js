@@ -523,7 +523,7 @@ function transfers(){
   const pick = (ns, id) => { for (const n of ns){ if (n.id === id) return n; const f = pick(n.kids, id); if (f) return f; } return null; };
   const all = C.flow(hang(plan.tree), trMonth), mineRoot = side === "mine" && pick(all, own.under), roots = mineRoot ? [mineRoot] : all;
   const total = roots.reduce((s, n) => s + n.total, 0), move = d => h("button", {type: "button", class: "btn", "aria-label": d < 0 ? "Month before" : "Month after", disabled: d < 0 ? trMonth <= first : trMonth >= last, onclick: () => { trMonth = C.addM(trMonth, d); render(); }}, d < 0 ? "‹" : "›");
-  const how = n => n.week != null ? `${n.each % 1 ? money2(n.each) : money(n.each)} × ${n.times} ${DAYS[n.week]}s` : n.when || (n.rest && !n.kids.length ? "what's left" : null);
+  const how = n => n.week != null ? `${n.each % 1 ? money2(n.each) : money(n.each)} × ${n.times} ${DAYS[n.week]}s` : n.when || null;
   const node = n => h("li", null, h("div", {class: "ob " + (n.type === "end" && n.kids.length ? "" : n.type || "")}, h("div", {class: "on"}, n.name), h("div", {class: "oa"}, money(n.total)), how(n) ? h("div", {class: "how"}, how(n)) : null,
       n.gap ? h("div", {class: "how gap" + (n.gap < 0 ? " down" : "")}, n.gap > 0 ? `▲ ${money(n.gap)} stays in for longer months` : `▼ ${money(-n.gap)} more goes out than in`) : null),
     n.kids.length ? h("ul", null, n.kids.map(node)) : null);
@@ -551,7 +551,7 @@ function transfers(){
   const pick2 = (ns, id) => { for (const n of ns || []){ if (n.id === id) return n; const f = pick2(n.kids, id); if (f) return f; } return null; };
   const weekly = (function any(ns){ return ns.some(n => n.week != null || any(n.kids)); })(roots);   // with no weekly steps, one column of monthly amounts is enough
   const tb = h("tbody"), walk = (n, from) => { tb.append(h("tr", null, h("td", null, h("b", null, n.name), h("div", {class: "how"}, [from ? "from " + from : "comes in", n.week != null ? `every ${DAYS[n.week]}` : n.when].filter(Boolean).join(" · ")), n.note ? h("div", {class: "how"}, n.note) : null),
-      h("td", {class: "num"}, n.rest ? h("span", {class: "muted"}, "what's left") : moneyInput(n.each, v => save(n, v)), !weekly && n.rest ? h("div", null, money(n.total)) : null), weekly ? h("td", {class: "num"}, money(n.total)) : null)); n.kids.forEach(k => walk(k, n.name)); };
+      h("td", {class: "num"}, n.rest ? (weekly ? "" : money(n.total)) : moneyInput(n.each, v => save(n, v))), weekly ? h("td", {class: "num"}, money(n.total)) : null)); n.kids.forEach(k => walk(k, n.name)); };
   (mineRoot ? mineRoot.kids : roots).forEach(n => walk(n, mineRoot ? "my share of pay" : null));
   box.append(h("div", {class: "card"}, h("h2", null, "Every Step, and the Amounts"), h("p", {class: "muted"}, "Change an amount and the picture follows. Nothing here moves any money: it's the plan for transfers you set up with the bank."),
     h("table", null, h("thead", null, h("tr", null, h("th", null, "Goes to"), h("th", {class: "num"}, weekly ? "Each Time" : "A Month"), weekly ? h("th", {class: "num"}, C.mLabel(trMonth)) : null)), tb)));
