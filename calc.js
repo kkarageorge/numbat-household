@@ -254,6 +254,33 @@ function findRecurring(txns, today, skipLine = () => false){
   return out.sort((a, b) => b.yearly - a.yearly);
 }
 
-const api = {ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
+/* Monthly transfers (KK 29 Dec 2026): a plan of how a month's pay moves through the accounts. The plan is a tree saved in the database.
+   A node has amt (a month, or each week when it has a weekday in week, 0 = Sunday), or rest: an even share of what its parent has left. later: [[month, amount]]. */
+const dowCount = (m, dow) => { const [y, mo] = m.split("-").map(Number); let n = 0; for (let d = new Date(Date.UTC(y, mo - 1, 1)); d.getUTCMonth() === mo - 1; d = new Date(+d + 864e5)) if (d.getUTCDay() === dow) n++; return n; };
+function flow(nodes, m){
+  const at = n => { let v = n.amt; for (const [from, a] of n.later || []) if (ym(from) <= m) v = a; return v; };
+  const one = (n, total) => {
+    const fixed = (n.kids || []).map(k => k.rest ? null : at(k) * (k.week == null ? 1 : dowCount(m, k.week)));
+    const used = fixed.reduce((s, v) => s + (v || 0), 0), rests = fixed.filter(v => v == null).length;
+    const kids = (n.kids || []).map((k, i) => one(k, fixed[i] == null ? (total - used) / rests : fixed[i]));
+    return {...n, each: n.rest ? null : at(n), times: n.week == null ? null : dowCount(m, n.week), total, kids, gap: kids.length && !rests ? Math.round((total - used) * 100) / 100 : 0};
+  };
+  return nodes.map(n => one(n, at(n) * (n.week == null ? 1 : dowCount(m, n.week))));
+}
+/* The account the weekly money sits in: one pay in, a set amount out every week. Some gaps between pays hold five weeks, so it can run short.
+   Pay lands on a set day, or the Friday before when that is a weekend. Returns one row a pay gap with the top-up that keeps it from going below zero. */
+function holding({bal, balDate, payDay, payIn, out, week, months}){
+  const iso = d => new Date(d).toISOString().slice(0, 10), day = 864e5, start = Date.parse(String(balDate).slice(0, 10) + "T00:00:00Z");
+  const pay = m => { const d = new Date(Date.parse(m + "-" + String(payDay).padStart(2, "0") + "T00:00:00Z")), w = d.getUTCDay(); return +d - (w === 6 ? 1 : w === 0 ? 2 : 0) * day; };
+  const rows = []; let b = bal, row = {from: iso(start), paid: false, weeks: 0, low: bal, top: 0, topOn: null}, m = String(balDate).slice(0, 7), next = pay(m);
+  if (next <= start){ m = addM(m, 1); next = pay(m); }
+  for (let t = start + day; rows.length < months; t += day){
+    if (t === next){ rows.push({...row, to: iso(t)}); b += payIn; row = {from: iso(t), paid: true, weeks: 0, low: b, top: 0, topOn: null}; m = addM(m, 1); next = pay(m); }
+    if (new Date(t).getUTCDay() === week){ row.weeks++; if (b < out){ row.top += out - b; row.topOn = row.topOn || iso(t); b = out; } b -= out; row.low = Math.min(row.low, b); }
+  }
+  return rows;
+}
+
+const api = {dowCount, flow, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);

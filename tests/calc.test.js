@@ -113,4 +113,15 @@ t("goals count own purchases by line or payee, with clear days since the last on
   const [y] = C.goals(G, [{name: "Cap", line: 1, limit: 300, from: "2027-01-01"}], "kk"); assert.deepEqual([y.since.spent, y.planned, y.limit, y.before.spent], [12, 40, 300, 0]);
   assert.equal(C.goals(G, undefined, "kk").length, 0);
 });
+t("transfers: weekly steps follow the month, what's left is shared, later amounts apply", () => {
+  const T = [{id: "p", amt: 1000, kids: [{id: "tax", amt: 400, later: [["2027-07", 200]]}, {id: "a", rest: 1}, {id: "b", rest: 1}]}, {id: "q", amt: 1000, kids: [{id: "w", amt: 240, week: 3}]}];
+  assert.equal(C.dowCount("2027-01", 3), 4); assert.equal(C.dowCount("2027-03", 3), 5);
+  const [p, q] = C.flow(T, "2027-03"); assert.deepEqual(p.kids.map(k => k.total), [400, 300, 300]); assert.deepEqual([q.kids[0].total, q.gap], [1200, -200]);
+  assert.deepEqual(C.flow(T, "2027-07")[0].kids.map(k => k.total), [200, 400, 400]); assert.equal(C.flow(T, "2027-01")[1].gap, 40);
+});
+t("transfers: five weeks between pays need a top-up, paid on the Friday before a weekend", () => {
+  const R = C.holding({bal: 250, balDate: "2027-01-05", payDay: 15, payIn: 1000, out: 240, week: 3, months: 4});
+  assert.deepEqual(R.map(x => [x.from, x.to, x.weeks, x.low, x.top, x.topOn]), [["2027-01-05", "2027-01-15", 2, 0, 230, "2027-01-13"], ["2027-01-15", "2027-02-15", 4, 40, 0, null], ["2027-02-15", "2027-03-15", 4, 80, 0, null], ["2027-03-15", "2027-04-15", 5, 0, 120, "2027-04-14"]]);
+  assert.equal(C.holding({bal: 0, balDate: "2027-05-01", payDay: 15, payIn: 1, out: 0, week: 3, months: 1})[0].to, "2027-05-14");
+});
 console.log(`\n${n} passed`);

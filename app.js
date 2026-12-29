@@ -35,7 +35,7 @@ const setting = k => (D && D.settings && D.settings[k]) || {};
 
 function parseRoute(){
   const [v, qs] = location.hash.replace(/^#/, "").split("?");
-  route = {view: ["overview","budget","transactions","subscriptions","plans"].includes(v) ? v : "overview", q: Object.fromEntries(new URLSearchParams(qs || ""))};
+  route = {view: ["overview","budget","transactions","subscriptions","plans","transfers"].includes(v) ? v : "overview", q: Object.fromEntries(new URLSearchParams(qs || ""))};
   if (v === "mortgage" || v === "longterm"){ route.view = "plans"; route.sec = v === "mortgage" ? "loan" : "longterm"; }   // old links (KK 26-Dec-2026: three pages merged)
   if (v === "super"){ route.view = "plans"; route.sec = "super"; }
   if (v === "spending") route.view = "budget";   // old links (KK 27-Dec-2026: the tab was called Spending)
@@ -89,7 +89,7 @@ function render(){
   $("#who").textContent = `Signed in as ${D.me.name} (${H.email() || ""})`;
   stamp(); notices();
   const m = $("#main"), keep = scrollKeep();
-  const fn = {overview, budget, transactions, subscriptions, plans}[route.view];
+  const fn = {overview, budget, transactions, subscriptions, plans, transfers}[route.view];
   m.replaceChildren(fn());
   keep();
   if (route.sec){ const t = document.getElementById(route.sec); route.sec = null; if (t) t.scrollIntoView(); }
@@ -410,7 +410,7 @@ function monthTable(l){
 function moneyInput(v, onSave){
   const i = h("input", {class: "money", inputmode: "decimal", value: nf0.format(Math.round(v || 0)), "aria-label": "Amount"});
   let start = i.value;
-  i.addEventListener("focus", () => { i.value = String(Math.round(v || 0)); start = i.value; i.select(); });
+  i.addEventListener("focus", () => { i.value = String(Math.round((v || 0) * 100) / 100); start = i.value; i.select(); });
   i.addEventListener("keydown", e => { if (e.key === "Enter") i.blur(); if (e.key === "Escape"){ i.value = start; i.blur(); } });
   i.addEventListener("blur", () => { const n = parseMoney(i.value); if (n == null || n < 0){ i.value = nf0.format(Math.round(v || 0)); return; }
     i.value = nf0.format(Math.round(n)); if (Math.round(n * 100) !== Math.round((v || 0) * 100)) setTimeout(() => onSave(Math.round(n * 100) / 100), 0); });
@@ -495,6 +495,53 @@ function allowanceBox(){
     h("tr", {class: "total"}, h("td", null, "Each person's share"), h("td", {class: "num"}, money(a.each)))));
   return h("details", {open: true}, h("summary", null, `How the allowance is worked out (${C.mLabel(B.W.cur)} pay, costs evened out over a year)`), t,
     h("p", {class: "muted", style: "font-size:13px"}, `Tax set aside: ${money(-a.steps[1][1])} a month${later.map(([m, v]) => `, then ${money(v)} from ${C.mLabel(C.ym(m))}`).join("")}. What is left is split in two.`));
+}
+
+/* ---------- Monthly transfers (KK 29 Dec 2026): how a month's pay is split across the accounts. A plan for months ahead, not a record. ---------- */
+let trMonth = null;
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+function transfers(){
+  const plan = setting("transfers"), own = side === "joint" ? {} : setting("mytransfers"), first = C.addM(B.W.cur, 1), last = C.addM(B.W.cur, 12);
+  const box = h("div");
+  if (!(plan.tree || []).length) return h("div", {class: "card"}, h("p", null, "No transfer plan has been set up yet."));
+  if (!trMonth || trMonth < first || trMonth > last) trMonth = first;
+  // The private side hangs its own accounts off its share of the pay; the shared plan never names them.
+  const hang = ns => ns.map(n => ({...n, ...((own.names || {})[n.id] ? {name: own.names[n.id]} : {}), kids: (n.kids || []).length ? hang(n.kids) : n.id === own.under ? (own.kids || []).map(function mark(k){ return {...k, mine: true, kids: (k.kids || []).map(mark)}; }) : []}));
+  const pick = (ns, id) => { for (const n of ns){ if (n.id === id) return n; const f = pick(n.kids, id); if (f) return f; } return null; };
+  const all = C.flow(hang(plan.tree), trMonth), mineRoot = side === "mine" && pick(all, own.under), roots = mineRoot ? [mineRoot] : all;
+  const total = roots.reduce((s, n) => s + n.total, 0), move = d => h("button", {type: "button", class: "btn", "aria-label": d < 0 ? "Month before" : "Month after", disabled: d < 0 ? trMonth <= first : trMonth >= last, onclick: () => { trMonth = C.addM(trMonth, d); render(); }}, d < 0 ? "‹" : "›");
+  const how = n => n.week != null ? `${n.each % 1 ? money2(n.each) : money(n.each)} × ${n.times} ${DAYS[n.week]}s` : n.when || (n.rest && !n.kids.length ? "what's left" : null);
+  const node = n => h("li", null, h("div", {class: "ob " + (n.type === "end" && n.kids.length ? "" : n.type || "")}, h("div", {class: "on"}, n.name), h("div", {class: "oa"}, money(n.total)), how(n) ? h("div", {class: "how"}, how(n)) : null,
+      n.gap ? h("div", {class: "how gap" + (n.gap < 0 ? " down" : "")}, n.gap > 0 ? `▲ ${money(n.gap)} stays in for longer months` : `▼ ${money(-n.gap)} more goes out than in`) : null),
+    n.kids.length ? h("ul", null, n.kids.map(node)) : null);
+  box.append(h("p", {class: "muted", style: "font-size:13px;margin:4px 0 12px"}, `${sideName()} · a plan for the months ahead, not a record of what moved`),
+    h("div", {class: "card"}, h("div", {class: "trhead"}, h("h2", {style: "margin:0"}, "Where a month's pay goes"), h("div", {class: "trmonth"}, move(-1), h("b", {"aria-live": "polite"}, mLong(trMonth)), move(1))),
+      h("div", {class: "org"}, h("ul", null, h("li", null, h("div", {class: "ob root"}, h("div", {class: "on"}, mineRoot ? "My share of pay" : "Pay in"), h("div", {class: "oa"}, money(total)), mineRoot && mineRoot.when ? h("div", {class: "how"}, mineRoot.when) : null),
+        h("ul", null, (mineRoot ? mineRoot.kids : roots).map(node))))),
+      h("div", {class: "legend2"}, h("span", null, h("i", {class: "ob in"}), "Pay"), h("span", null, h("i", {class: "ob"}), "Bank account"), h("span", null, h("i", {class: "ob end"}), "Where it ends up"))));
+  // the weekly money and the five-week gaps
+  const H0 = plan.holding, acct = H0 && D.accounts.find(a => a.id === H0.acct), nIn = H0 && pick(all, H0.in), nOut = H0 && pick(all, H0.out);
+  if (acct && nIn && nOut && !mineRoot){
+    const rows = C.holding({bal: +acct.bal, balDate: acct.balDate, payDay: H0.payDay, payIn: nIn.each, out: nOut.each, week: nOut.week, months: 13}).slice(0, 13), tops = rows.filter(x => x.top > 0), day = DAYS[nOut.week];
+    const src = (pick(all, H0.from) || {}).name || "", d2 = x => dfmt(x);
+    box.append(h("div", {class: "card"}, h("h2", null, `When five ${day}s fall between pays`),
+      h("ul", {class: "rules"}, h("li", null, `${money(nOut.each)} leaves ${nIn.name} every ${day}. Four between pays leaves ${money(nIn.each - 4 * nOut.each)} behind; five needs ${money(5 * nOut.each - nIn.each)} more than one pay brings in.`),
+        h("li", null, h("b", null, `The rule: `), `leave the four-${day} extra where it is, and move only the top-up below from ${src} the day before it is needed.`),
+        h("li", null, tops.length ? h("span", null, h("b", null, `Next top-up: ${money(tops[0].top)} by ${d2(tops[0].topOn)}.`), ` ${money(tops.reduce((s, x) => s + x.top, 0))} in all up to ${d2(rows[rows.length - 1].to)}.`) : "No top-up is needed in the next year.")),
+      h("table", {class: "holdt"}, h("thead", null, h("tr", null, h("th", null, "Between pays"), h("th", {class: "num"}, day + "s"), h("th", {class: "num"}, "Lowest balance"), h("th", {class: "num"}, "Top-up"))),
+        h("tbody", null, rows.map(x => h("tr", {class: x.top ? "cur" : ""}, h("td", null, `${d2(x.from)} – ${d2(x.to)}`, x.paid ? null : h("div", {class: "how"}, "from the last bank balance")), h("td", {class: "num"}, x.weeks >= 5 ? h("b", null, String(x.weeks)) : String(x.weeks)), h("td", {class: "num"}, money(x.low)), h("td", {class: "num"}, x.top ? h("span", null, h("b", null, money(x.top)), h("div", {class: "how"}, "by " + d2(x.topOn))) : "—"))))),
+      h("p", {class: "how"}, `Starts from the balance of ${money2(+acct.bal)} on ${dfmt(acct.balDate)}, from PocketSmith. Pay is taken as the ${H0.payDay}th, or the Friday before a weekend.`)));
+  }
+  // the list, where the amounts are changed
+  const save = (n, v) => { const mine = n.mine, src = JSON.parse(JSON.stringify(setting(mine ? "mytransfers" : "transfers"))); for (const k of ["_owner", "_by", "_at"]) delete src[k];
+    const t = pick2(mine ? src.kids : src.tree, n.id); if (!t) return; const i = (t.later || []).map(([f]) => C.ym(f) <= trMonth).lastIndexOf(true); if (i >= 0) t.later[i][1] = v; else t.amt = v; change("settingSave", {owner: mine ? D.me.side : "joint", key: mine ? "mytransfers" : "transfers", value: src}); };
+  const pick2 = (ns, id) => { for (const n of ns || []){ if (n.id === id) return n; const f = pick2(n.kids, id); if (f) return f; } return null; };
+  const tb = h("tbody"), walk = (n, from) => { tb.append(h("tr", null, h("td", null, h("b", null, n.name), h("div", {class: "how"}, [from ? "from " + from : "comes in", n.week != null ? `every ${DAYS[n.week]}` : n.when].filter(Boolean).join(" · ")), n.note ? h("div", {class: "how"}, n.note) : null),
+      h("td", {class: "num"}, n.rest ? h("span", {class: "muted"}, "what's left") : moneyInput(n.each, v => save(n, v))), h("td", {class: "num"}, money(n.total)))); n.kids.forEach(k => walk(k, n.name)); };
+  (mineRoot ? mineRoot.kids : roots).forEach(n => walk(n, mineRoot ? "my share of pay" : null));
+  box.append(h("div", {class: "card"}, h("h2", null, "Every step, and the amounts"), h("p", {class: "muted"}, "Change an amount and the picture follows. Nothing here moves any money: it's the plan for transfers you set up with the bank."),
+    h("table", null, h("thead", null, h("tr", null, h("th", null, "Goes to"), h("th", {class: "num"}, "Each time"), h("th", {class: "num"}, C.mLabel(trMonth)))), tb)));
+  return box;
 }
 
 /* ---------- Transactions ---------- */

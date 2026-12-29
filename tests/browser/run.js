@@ -9,7 +9,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   r.writeHead(200, {"content-type": types[path.extname(f)] || "text/plain"}); fs.createReadStream(f).pipe(r); }).listen(8765);
 (async () => {
   const b = await chromium.launch(); const errors = []; let fails = 0; const jobs = [];   // each job has its own browser context, so they run side by side
-  const views = ["overview", "budget", "budget?line=4", "spending?line=7", "transactions", "subscriptions", "plans", "mortgage", "longterm", "super"];
+  const views = ["overview", "budget", "budget?line=4", "spending?line=7", "transactions", "subscriptions", "plans", "mortgage", "longterm", "super", "transfers"];
   for (const [w, hgt] of [[384, 800], [720, 900], [1360, 900]]) for (const scheme of ["light", "dark"]) for (const who of ["kk", "b"]) {
     if (who === "b" && (scheme === "dark" || w === 720)) continue;
     jobs.push(async () => {
@@ -59,6 +59,13 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     await pg.screenshot({path: `${out}/actuals.png`});
     await pg.reload(); await pg.waitForSelector(".list .modes"); if (!/^last 12 months/.test(await sub())) bad("choice not remembered");
     await pg.click(".modes button:has-text('Forecast')"); if (await cur() !== await tile("Next 12 months")) bad("list does not go back to the forecast"); else console.log("actuals: switch works both ways and is remembered"); }
+  { const bad = m => { fails++; console.log("TRANSFERS:", m); }; await pg.goto("http://localhost:8765/?who=kk#transfers"); await pg.waitForSelector(".org"); const org = () => pg.innerText(".org"), sd = async b => { await pg.locator("#sides button", {hasText: b}).first().click(); await pg.waitForTimeout(100); };
+    await sd("All"); if (!/Secret weekly/.test(await org()) || !/\$19,000/.test(await org())) bad("All: " + await org()); if (await pg.evaluate(() => { const o = document.querySelector(".org"); return o.scrollWidth - o.clientWidth; }) > 1) bad("chart too wide");
+    await pg.screenshot({path: `${out}/transfers.png`, fullPage: true}); await sd("Joint"); if (/Secret/.test(await pg.innerText("main"))) bad("private accounts on Joint"); await sd("Mine"); if (!/^My share of pay/.test(await org()) || /Business/.test(await org())) bad("Mine: " + await org());
+    const box = pg.locator("main input.money").first(); await box.click(); await pg.keyboard.press("Tab"); await box.fill("550"); await pg.keyboard.press("Tab"); await pg.waitForTimeout(300); const sent = await pg.evaluate(() => window.__calls.filter(c => c[0] === "hh_setting_save").map(c => c[1].p)); if (sent.length !== 1 || sent[0].owner !== "kk" || sent[0].key !== "mytransfers" || sent[0].value.kids[0].kids[0].amt !== 550) bad(JSON.stringify(sent));
+    await sd("Joint"); const n0 = await pg.evaluate(() => window.__calls.length); for (const i of await pg.locator("main input.money").all()){ await i.click(); } await pg.click("h2"); await pg.waitForTimeout(200); if (await pg.evaluate(() => window.__calls.length) !== n0) bad("visiting a box saved something");
+    await pg.click("[aria-label='Month after']"); if (await pg.locator("[aria-label='Month before']").isDisabled()) bad("month did not move"); await sd("All");
+    await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=b#transfers"); await pg.waitForSelector(".org"); if (/Secret/.test(await pg.innerText("body"))) bad("PRIVACY"); await pg.goto("about:blank"); console.log("transfers: chart, sides, edits and privacy work"); }
   { const bad = m => { fails++; console.log("GOALS:", m); }; await pg.goto("http://localhost:8765/?who=kk#overview"); await pg.waitForSelector("main .tiles");
     const n = {}; for (const b of ["All", "Joint", "Mine"]){ await pg.locator("#sides button", {hasText: b}).first().click(); await pg.waitForTimeout(100); n[b] = await pg.locator(".goals tbody tr").count(); }
     const txt = n.Mine ? await pg.innerText(".goals") : ""; if (n.All || n.Joint || n.Mine !== 3 || !/ left/.test(txt) || !/times?, \$/.test(txt) || !/Starts/.test(txt)) bad(JSON.stringify(n) + txt); else console.log("goals: on Mine only");

@@ -217,6 +217,40 @@ td.payee.sub{min-width:120px}
 .detailbox{display:block;margin-top:8px}
 .detailbox input{width:100%;min-height:40px;box-sizing:border-box}
 
+/* monthly transfers: an org chart on a wide screen, an indented list on a narrow one */
+.trhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.trmonth{display:flex;align-items:center;gap:8px}.trmonth b{min-width:84px;text-align:center}.trmonth .btn{min-width:40px;min-height:40px}
+.ob{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);box-shadow:var(--shadow)}
+.ob .on{font-size:13px;font-weight:700;line-height:1.3}.ob .oa{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+.ob .how{line-height:1.35}.ob .gap{color:var(--ok);font-weight:700;margin-top:2px}.ob .gap.down{color:var(--late)}
+.ob.root{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.ob.root .how{color:inherit}
+.ob.in{background:var(--wash);border-color:var(--accent)}
+.ob.end{background:var(--cell);border-style:dashed;box-shadow:none}
+.legend2{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted);margin-top:16px}
+.legend2 span{display:inline-flex;align-items:center;gap:6px}.legend2 i{width:22px;height:14px;padding:0;border-radius:4px}
+.rules{margin:0 0 12px;padding-left:20px;max-width:90ch}.rules li{margin-bottom:4px}
+.org ul{list-style:none;margin:0;padding:0}
+@media (max-width:1199px){
+  .org ul ul{padding-left:18px}
+  .org li{position:relative;padding-top:8px}
+  .org ul ul>li::before{content:"";position:absolute;left:-10px;top:0;bottom:0;border-left:2px solid var(--line)}
+  .org ul ul>li:last-child::before{bottom:auto;height:30px}
+  .org ul ul>li::after{content:"";position:absolute;left:-10px;top:30px;width:10px;border-top:2px solid var(--line)}
+  .org .ob{display:grid;grid-template-columns:1fr auto;gap:0 12px;align-items:baseline}
+  .org .ob .how{grid-column:1/-1}
+}
+@media (min-width:1200px){
+  .org ul{display:flex;justify-content:center}
+  .org li{position:relative;padding:20px 4px 0;flex:1 1 auto;display:flex;flex-direction:column;align-items:center;min-width:0}
+  .org>ul>li{padding-top:0}
+  .org .ob{text-align:center;width:130px;padding:8px 6px}
+  .org li>ul{position:relative;padding-top:20px;width:100%}
+  .org li>ul::before{content:"";position:absolute;top:0;left:50%;height:20px;border-left:2px solid var(--line);margin-left:-1px}
+  .org ul ul>li::before{content:"";position:absolute;top:0;left:0;right:0;border-top:2px solid var(--line)}
+  .org ul ul>li:first-child::before{left:50%}.org ul ul>li:last-child::before{right:50%}
+  .org ul ul>li::after{content:"";position:absolute;top:0;left:50%;height:20px;border-left:2px solid var(--line);margin-left:-1px}
+}
+
 /* long-term */
 .lt>*{min-width:0}
 .lt{display:grid;grid-template-columns:340px 1fr;gap:16px;align-items:start}
@@ -269,7 +303,7 @@ footer{padding:24px 0;text-align:center;font-size:13px;color:var(--muted)}
     <div class="brand"><img src="icons/icon.svg" alt=""><span>Numbat</span></div>
     <nav class="tabs" aria-label="Screens">
       <a href="#overview">Overview</a><a href="#budget">Budget</a><a href="#subscriptions">Subscriptions</a>
-      <a href="#plans">Plans</a>
+      <a href="#plans">Plans</a><a href="#transfers">Monthly transfers</a>
     </nav>
     <div class="sides" id="sides" role="group" aria-label="Whose money" hidden>
       <button type="button" data-side="mine">Mine</button><button type="button" data-side="joint">Joint</button><button type="button" data-side="all">All</button>
