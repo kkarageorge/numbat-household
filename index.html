@@ -225,6 +225,10 @@ td.payee.sub{min-width:120px}
 .detailbox{display:block;margin-top:8px}
 .detailbox input{width:100%;min-height:40px;box-sizing:border-box}
 
+/* accounts */
+.acts{list-style:none;margin:0;padding:0}.acts li{padding:12px 0;border-top:1px solid var(--line)}.acts li:last-child{padding-bottom:0}
+.acts .an{display:flex;flex-wrap:wrap;gap:2px 12px;justify-content:space-between;font-size:16px}.acts .an .neg{font-weight:700}
+.acct .lnk{border:0;background:none;padding:0;font:inherit;color:var(--accent);cursor:pointer;text-align:left;min-height:28px}.acct .lnk[aria-pressed=true]{font-weight:700}
 /* monthly transfers: an org chart on a wide screen, an indented list on a narrow one */
 .trhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
 .trmonth{display:flex;align-items:center;gap:8px}.trmonth b{min-width:84px;text-align:center}.trmonth .btn{min-width:40px;min-height:40px}
@@ -323,7 +327,7 @@ footer{padding:24px 0;text-align:center;font-size:13px;color:var(--muted)}
     <div class="brand"><img src="icons/icon.svg" alt=""><span>Numbat</span></div>
     <nav class="tabs" aria-label="Screens">
       <a href="#overview">Overview</a><a href="#budget">Budget</a><a href="#subscriptions">Subscriptions</a>
-      <a href="#plans">Plans</a><a href="#transfers">Monthly Transfers</a>
+      <a href="#plans">Plans</a><a href="#transfers">Monthly Transfers</a><a href="#accounts">Accounts</a>
     </nav>
     <div class="sides" id="sides" role="group" aria-label="Whose money" hidden>
       <button type="button" data-side="mine">Mine</button><button type="button" data-side="joint">Joint</button><button type="button" data-side="all">All</button>

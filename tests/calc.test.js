@@ -125,6 +125,17 @@ t("transfers: five weeks between pays need a top-up, paid on the Friday before a
   assert.deepEqual(C.periods([{id: "a", kids: [{id: "b", later: [["2027-07", 1]]}]}], "2027-01", "2027-12"), [["2027-01", "2027-06"], ["2027-07", "2027-12"]]); assert.equal(C.periods([{id: "a", week: 5}], "2027-01", "2027-12").length, 12);
   { const DD = {me: {side: "kk"}, lines: [[1, "joint"], [2, "joint"], [3, "kk"], [4, "joint"]].map(([id, owner]) => ({id, owner, code: "X" + id, dir: "out"})), budget: [[1, "2027-01-01", 5, "decided"], [2, "2027-01-01", 5, "decided"], [3, "2027-01-01", 5, "decided"], [4, "2027-01-01", 5, "off"]]};
     const m = C.paysFor(DD, [{id: "a", pays: [1], kids: [{id: "b", pays: "rest"}, {id: "c", pays: "rest", mine: true}, {id: "d"}]}], "2027-01", "2027-12"); assert.deepEqual([...m].map(([k, v]) => [k, v.map(l => l.id)]), [["a", [1]], ["b", [2]], ["c", [3]]]); }
+  { // account balances ahead: a pay on the 15th (or the Friday before), weekly payouts, one yearly bill and an even cost
+    const ms = Array.from({length: 13}, (_, i) => C.addM("2026-12", i)), lines = [{id: 1, owner: "joint", dir: "out", name: "Rates", code: "J1"}, {id: 2, owner: "joint", dir: "out", name: "Food", code: "J2"}, {id: 3, owner: "kk", dir: "out", name: "Fun", code: "M3"}];
+    const DD = {today: "2026-12-29", me: {side: "kk"}, lines, accounts: [["H", 500], ["B", 40], ["C", -100, "card"], ["P", 0, "cash", "kk"]].map(([id, bal, role = "cash", owner = "joint"]) => ({id, label: id, bal, role, owner, balDate: "2026-12-28"})),
+      budget: ms.flatMap(m => [[1, m + "-01", m === "2027-03" ? 900 : 0, m === "2027-03" ? "decided" : "off"], [2, m + "-01", 300, "decided"], [3, m + "-01", 30, "decided"]]), actuals: [], txns: [[9, "2026-03-06", -880, "RATES", "C", 1, "rule", false]]};
+    const plan = [{id: "pay", amt: 720, name: "Pay", kids: [{id: "h", acct: "H", rest: 1, name: "Hold", kids: [{id: "c", acct: "C", amt: 520, wk: true, name: "Card", pays: "rest"}, {id: "b", acct: "B", rest: 1, name: "Bills", pays: [1]}]}]}];
+    const r = Object.fromEntries(C.accountsAhead(DD, plan, {pay: {pay: 15}, weekday: 3}, "joint").map(a => [a.id, a]));
+    assert.equal(r.P, undefined);                                                   // the private account never shows on Joint
+    assert.deepEqual(r.B.first, {d: "2027-03-06", bal: -460}); assert.equal(r.B.state, "short"); assert.equal(Math.round(r.B.extra), 230); assert.equal(r.B.why[0].what, "Rates");   // 40 + 200 x 2 - 900, on last year's day
+    assert.equal(r.H.ev.filter(e => e.amt === -120 && e.t < Date.parse("2027-01-15")).length, 3); assert.equal(r.H.ev.find(e => e.amt === 720).t, Date.parse("2027-01-15")); assert.equal(r.H.ev.filter(e => e.amt === 720)[1].t, Date.parse("2027-02-15"));
+    assert.equal(r.H.ev.filter(e => e.amt === 720)[4].t, Date.parse("2027-05-14"));   // the 15th is a Saturday
+    assert.equal(r.C.state, "ok"); assert.ok(r.C.ev.some(e => e.kind === "spread")); }
   const R = C.holding({bal: 250, balDate: "2027-01-05", payDay: 15, payIn: 1000, out: 240, week: 3, months: 4});
   assert.deepEqual(R.map(x => [x.from, x.to, x.weeks, x.low, x.top, x.topOn]), [["2027-01-05", "2027-01-15", 2, 0, 230, "2027-01-13"], ["2027-01-15", "2027-02-15", 4, 40, 0, null], ["2027-02-15", "2027-03-15", 4, 80, 0, null], ["2027-03-15", "2027-04-15", 5, 0, 120, "2027-04-14"]]);
   assert.equal(C.holding({bal: 0, balDate: "2027-05-01", payDay: 15, payIn: 1, out: 0, week: 3, months: 1})[0].to, "2027-05-14");

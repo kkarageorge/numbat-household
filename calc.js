@@ -291,6 +291,64 @@ function flow(nodes, m){
   };
   return nodes.map(n => one(n, at(n) * (n.week == null ? 1 : dowCount(m, n.week))));
 }
+/* Each account's balance, day by day, for the next 12 months (KK 29 Dec 2026): from today's bank balance, the transfer plan and the forecasts.
+   tree = the plan with the private side already hung on it. timing: {pay: {root id: day of the month}, weekday, on: {node id: weekday}}.
+   Pay lands on its day, or the Friday before a weekend; money moves on the same day, and weekly payouts on the weekday.
+   A budget account that is much the same every month is spread over its days. An uneven one falls on the day it was paid last year, else on the 1st, the cautious guess.
+   When two accounts pay for the same budget account, the first in the plan pays its smallest month and the second pays the rest. */
+function accountsAhead(D, tree, timing, side){
+  const day = 864e5, iso = t => new Date(t).toISOString().slice(0, 10), at = s => Date.parse(String(s).slice(0, 10) + "T00:00:00Z"), today = at(D.today), cur = iso(today).slice(0, 7);
+  const months = Array.from({length: 13}, (_, i) => addM(cur, i)), end = at(months[12] + "-01") + (dim(months[12]) - 1) * day, T = timing || {}, wkday = T.weekday ?? 3;
+  const payDate = (m, d) => { const t = at(`${m}-${String(Math.min(d, dim(m))).padStart(2, "0")}`), w = new Date(t).getUTCDay(); return t - (w === 6 ? 1 : w === 0 ? 2 : 0) * day; };
+  const acc = new Map((D.accounts || []).filter(a => a.bal != null).map(a => [a.id, {id: a.id, label: a.label, owner: a.owner, role: a.role, bal: +a.bal, balDate: String(a.balDate).slice(0, 10), ev: [], planned: false}]));
+  const put = (id, t, amt, what, kind) => { const a = acc.get(id); if (!a) return; a.planned = true; if (amt && t <= end && t >= today && !(t === today && a.balDate === D.today)) a.ev.push({t, amt, what, kind}); };
+  const firstM = months[1];
+  for (const m of months){
+    const roots = flow(tree, m < firstM ? firstM : m);
+    const go = (n, from, fromName, pay) => {
+      const inn = n.total - (n.joined ? n.joined.amt : 0), to = n.acct, days = [];
+      if (n.wk === true || n.week != null){ const w = n.week ?? (T.on || {})[n.id] ?? wkday; for (let t = at(m + "-01"); iso(t).slice(0, 7) === m; t += day) if (new Date(t).getUTCDay() === w) days.push(t); }
+      else if (n.wk) for (let i = 1; i <= n.wk; i++) days.push(pay + 7 * i * day);
+      else days.push(pay);
+      const each = n.week != null ? n.total / n.times : n.wk ? n.perWeek : inn, kind = n.wk || n.week != null ? "weekly" : "monthly";
+      if (from !== to) for (const t of days){ if (from) put(from, t, -each, n.name, kind); if (to) put(to, t, each, "From " + (fromName || "pay"), kind); }
+      n.kids.forEach(k => go(k, to || null, n.name, pay));
+    };
+    roots.forEach(r => go(r, null, null, payDate(m, (T.pay || {})[r.id] || 1)));
+  }
+  // what each account pays for
+  const X = index(D), W = windowMonths(D.today, 0, 12), all = [], walk = ns => ns.forEach(n => { all.push(n); walk(n.kids || []); }); walk(tree);
+  const pays = paysFor(D, tree, months[1], months[12]), payers = new Map();
+  for (const n of all) if (n.acct) for (const l of pays.get(n.id) || []){ if (!payers.has(l.id)) payers.set(l.id, {l, ids: []}); const p = payers.get(l.id); if (!p.ids.includes(n.acct)) p.ids.push(n.acct); }
+  const lastDay = (id, m) => { const p = addM(m, -12); let best = null; for (const x of D.txns || []) if (x[5] === id && String(x[1]).slice(0, 7) === p && +x[2] < 0 && (!best || +x[2] < best[0])) best = [+x[2], +String(x[1]).slice(8, 10)]; return best ? best[1] : 1; };
+  for (const {l, ids} of payers.values()){
+    const rows = lineMonths(l, X, W).filter(r => r.m >= cur && r.m <= months[12]), full = rows.filter(r => r.m > cur).map(r => r.forecast), least = Math.min(...full);
+    ids.forEach((id, i) => { const part = v => ids.length === 1 ? v : i === 0 ? Math.min(v, least) : i === 1 ? Math.max(v - least, 0) : 0, vs = full.map(part), lo = Math.min(...vs), even = lo > 0 && Math.max(...vs) <= lo * 1.5;
+      for (const r of rows){ const v = part(r.m === cur ? r.left : r.forecast); if (!(v > 0)) continue;
+        if (even){ const a = r.m === cur ? today + day : at(r.m + "-01"), z = at(r.m + "-01") + (dim(r.m) - 1) * day, n = Math.round((z - a) / day) + 1; if (n > 0) for (let t = a; t <= z; t += day) put(id, t, -v / n, l.name, "spread"); }
+        else put(id, r.m === cur ? Math.max(today + day, payD(r.m, lastDay(l.id, r.m))) : payD(r.m, lastDay(l.id, r.m)), -v, l.name, "bill"); } });
+  }
+  function payD(m, d){ return at(`${m}-${String(Math.min(d, dim(m))).padStart(2, "0")}`); }
+  const owners = sideOwners(side, (D.me || {}).side), out = [...acc.values()];
+  for (const a of out){
+    a.ev.sort((x, y) => x.t - y.t || y.amt - x.amt);   // on one day money in is counted first
+    let b = a.bal, i = 0, pays2 = 0; a.series = []; a.first = null; a.low = {d: iso(today), bal: a.bal}; a.extra = null;
+    for (let t = today; a.planned && t <= end; t += day){
+      while (i < a.ev.length && a.ev[i].t === t){ if (a.ev[i].kind === "monthly" && a.ev[i].amt > 0) pays2++; b += a.ev[i].amt; a.ev[i].bal = b; i++; }
+      const r = Math.round(b * 100) / 100; a.series.push([iso(t), r]);
+      if (r < a.low.bal - 0.005) a.low = {d: iso(t), bal: r};
+      if (r <= -1){ if (!a.first) a.first = {d: iso(t), bal: r}; const x = pays2 ? -r / pays2 : Infinity; a.extra = Math.max(a.extra || 0, x); }
+    }
+    a.drift = a.planned ? (b - a.bal) / 12 : 0;
+    const card = a.role === "card" || a.role === "loan";
+    a.state = !a.planned ? "none" : card ? (a.role === "card" && a.drift <= -50 ? "growing" : "ok") : a.first && a.drift <= -50 ? "drift" : a.first ? "short" : "ok";
+    if (a.state === "short"){ const lowT = at(a.low.d), by = new Map(); for (const e of a.ev) if (e.amt < 0 && e.kind !== "spread" && e.t <= lowT && e.t > lowT - 31 * day){ const o = by.get(e.what) || {what: e.what, n: 0, amt: 0}; o.n++; o.amt -= e.amt; by.set(e.what, o); } a.why = [...by.values()].sort((x, y) => y.amt - x.amt).slice(0, 3); }
+  }
+  const seen = out.filter(a => owners.includes(a.owner));
+  for (const a of seen) if (a.state === "short"){ const ok = seen.filter(o => o !== a && o.planned && o.state === "ok" && o.role !== "card" && o.role !== "loan" && o.low.bal + a.low.bal >= 0).sort((x, y) => y.low.bal - x.low.bal)[0]; a.cover = ok ? {label: ok.label, left: ok.low.bal + a.low.bal} : null; }
+  return seen;
+}
+const dim = m => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).getUTCDate(); };
 /* The account the weekly money sits in: one pay in, a set amount out every week. Some gaps between pays hold five weeks, so it can run short.
    Pay lands on a set day, or the Friday before when that is a weekend. Returns one row a pay gap with the top-up that keeps it from going below zero. */
 function holding({bal, balDate, payDay, payIn, out, week, months}){
@@ -305,6 +363,6 @@ function holding({bal, balDate, payDay, payIn, out, week, months}){
   return rows;
 }
 
-const api = {dowCount, flow, periods, paysFor, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
+const api = {dowCount, flow, periods, paysFor, accountsAhead, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);

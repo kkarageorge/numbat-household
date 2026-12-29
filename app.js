@@ -35,7 +35,7 @@ const setting = k => (D && D.settings && D.settings[k]) || {};
 
 function parseRoute(){
   const [v, qs] = location.hash.replace(/^#/, "").split("?");
-  route = {view: ["overview","budget","transactions","subscriptions","plans","transfers"].includes(v) ? v : "overview", q: Object.fromEntries(new URLSearchParams(qs || ""))};
+  route = {view: ["overview","budget","transactions","subscriptions","plans","transfers","accounts"].includes(v) ? v : "overview", q: Object.fromEntries(new URLSearchParams(qs || ""))};
   if (v === "mortgage" || v === "longterm"){ route.view = "plans"; route.sec = v === "mortgage" ? "loan" : "longterm"; }   // old links (KK 26-Dec-2026: three pages merged)
   if (v === "super"){ route.view = "plans"; route.sec = "super"; }
   if (v === "spending") route.view = "budget";   // old links (KK 27-Dec-2026: the tab was called Spending)
@@ -89,7 +89,7 @@ function render(){
   $("#who").textContent = `Signed in as ${D.me.name} (${H.email() || ""})`;
   stamp(); notices();
   const m = $("#main"), keep = scrollKeep();
-  const fn = {overview, budget, transactions, subscriptions, plans, transfers}[route.view];
+  const fn = {overview, budget, transactions, subscriptions, plans, transfers, accounts}[route.view];
   m.replaceChildren(fn());
   keep();
   if (route.sec){ const t = document.getElementById(route.sec); route.sec = null; if (t) t.scrollIntoView(); }
@@ -101,6 +101,8 @@ function notices(){
   const n = []; const days = D.synced ? (Date.now() - new Date(D.synced)) / 864e5 : 99;
   if (days > 2) n.push(h("div", {class: "banner err"}, `Bank data is ${Math.floor(days)} days old (last sync ${dfmt(String(D.synced).slice(0, 10))}). Figures after that date are missing.`));
   if (B.unsorted > 0 && route.view !== "transactions") n.push(h("div", {class: "banner"}, `${B.unsorted} transaction${B.unsorted === 1 ? "" : "s"} not sorted onto a line yet.`, h("button", {class: "btn", onclick: () => go("transactions", {line: "unsorted"})}, "Show")));
+  if (route.view === "overview"){ const soon = ahead().filter(a => a.state === "short" && (Date.parse(a.first.d) - Date.parse(D.today)) / 864e5 <= 60).sort((a, b) => a.first.d < b.first.d ? -1 : 1);
+    if (soon.length) n.push(h("div", {class: "banner"}, `${soon[0].label} runs short on ${dfmt(soon[0].first.d)}${soon.length > 1 ? `, and ${soon.length - 1} more within 60 days` : ""}.`, h("button", {class: "btn", onclick: () => go("accounts", {a: String(soon[0].id)})}, "Show"))); }
   const nb = $("#banners"); if (!nb.querySelector(".err[role=alert]")) nb.replaceChildren(...n);
 }
 function sideName(){ return side === "mine" ? "My money" : side === "joint" ? "Joint money" : "All our money"; }
@@ -510,6 +512,54 @@ function allowanceBox(){
     h("p", {class: "muted", style: "font-size:13px"}, `Tax set aside: ${money(-a.steps[1][1])} a month${later.map(([m, v]) => `, then ${money(v)} from ${C.mLabel(C.ym(m))}`).join("")}. What is left is split in two.`));
 }
 
+/* The transfer plan as this side sees it. The private side hangs its own accounts off its share of the pay; the shared plan never names them. */
+function planTree(){
+  const own = side === "joint" ? {} : setting("mytransfers");
+  const hang = ns => ns.map(n => ({...n, ...((own.names || {})[n.id] ? {name: own.names[n.id]} : {}), kids: (n.kids || []).length ? hang(n.kids) : n.id === own.under ? (own.kids || []).map(function mark(k){ return {...k, mine: true, kids: (k.kids || []).map(mark)}; }) : []}));
+  return hang(setting("transfers").tree || []);
+}
+/* ---------- Accounts (KK 29 Dec 2026): what is in each account, and which one runs short in the next 12 months ---------- */
+let aheadMemo = [];
+function ahead(){ if (aheadMemo[0] !== D || aheadMemo[1] !== side) aheadMemo = [D, side, planTree().length ? C.accountsAhead(D, planTree(), setting("transfers").timing, side) : C.accountsAhead(D, [], {}, side)]; return aheadMemo[2]; }
+function accounts(){
+  const box = h("div"), list = ahead(), order = {joint: 0}, by = (a, b) => (order[a.owner] ?? 1) - (order[b.owner] ?? 1) || a.label.localeCompare(b.label), bad = list.filter(a => !["ok", "none"].includes(a.state)).sort((a, b) => a.state !== b.state ? (a.state === "short" ? -1 : 1) : (a.first || a.low).d < (b.first || b.low).d ? -1 : 1);
+  const line = a => a.state === "short" ? `${money(-a.low.bal)} short on ${dfmt(a.low.d)}` : a.state === "drift" ? `Spends ${money(-a.drift)} a month more than it gets` : `Owes ${money(-a.drift)} more each month`;
+  const act = a => { const w = (a.why || []).map(x => x.n > 1 ? `${x.n} × ${x.what}` : x.what).join(", ");
+    return a.state === "short" ? [`Move in ${money(-a.low.bal)} by ${dfmt(a.first.d)}${isFinite(a.extra) && a.extra < -a.low.bal ? `, or ${money(a.extra)} more each month from now` : ""}.`, a.cover ? ` ${a.cover.label} could cover it.` : "", w ? h("div", {class: "how"}, "Because of " + w) : null]
+      : a.state === "drift" ? [`Below zero from ${dfmt(a.first.d)}. Send it more, or trim what it pays for.`] : ["What goes on it is more than the plan pays off."]; };
+  box.append(h("p", {class: "muted", style: "font-size:13px;margin:4px 0 12px"}, `${sideName()} · from the bank balances, the transfer plan and the forecasts`));
+  box.append(h("div", {class: "card"}, h("h2", {class: "acth"}, bad.length ? `${bad.length} Account${bad.length === 1 ? " Needs" : "s Need"} Attention` : "No Account Runs Short in the Next 12 Months"),
+    bad.length ? h("ul", {class: "acts"}, bad.map(a => h("li", null, h("div", {class: "an"}, h("b", null, a.label), h("span", {class: "neg"}, line(a))), h("div", null, ...act(a))))) : null));
+  const sel = list.find(a => String(a.id) === route.q.a) || bad[0] || list.find(a => a.planned), pick = a => go("accounts", {a: String(a.id)});
+  box.append(h("div", {class: "card"}, h("h2", null, "Balances"), h("div", {class: "tbl-scroll"}, h("table", {class: "acct"}, h("thead", null, h("tr", null, h("th", null, "Account"), h("th", {class: "num"}, "Now"), h("th", {class: "num"}, "Lowest Ahead"))),
+    h("tbody", null, [...list].sort(by).map(a => h("tr", {class: a === sel ? "cur" : ""}, h("td", null, a.planned ? h("button", {type: "button", class: "lnk", "aria-pressed": String(a === sel), onclick: () => pick(a)}, a.label) : a.label),
+      h("td", {class: "num" + (a.bal < 0 && a.role !== "card" && a.role !== "loan" ? " neg" : "")}, money(a.bal), h("div", {class: "how"}, dfmt(a.balDate))),
+      h("td", {class: "num" + (a.state === "short" || a.state === "drift" ? " neg" : "")}, a.planned ? money(a.low.bal) : "", h("div", {class: "how"}, a.planned ? dfmt(a.low.d) : "Not in the plan")))))))));
+  if (sel) box.append(h("div", {class: "card chart"}, h("h2", null, `${sel.label}, Next 12 Months`), aheadChart(sel), movesTable(sel)));
+  box.append(h("p", {class: "how"}, "Uneven bills are put on the day they were paid last year, or on the 1st if there wasn't one. Everyday spending is spread evenly over the month. Pay is taken on its usual day, or the Friday before a weekend."));
+  return box;
+}
+function aheadChart(a){
+  const W = 900, Ht = 240, pl = 56, pr = 12, pt = 12, pb = 28, n = a.series.length, vs = a.series.map(x => x[1]).concat([0]);
+  let lo = Math.min(...vs), hi = Math.max(...vs); const pad = (hi - lo) * 0.08 || 100; lo -= pad; hi += pad;
+  const X = i => pl + i * (W - pl - pr) / Math.max(n - 1, 1), Y = v => pt + (hi - v) * (Ht - pt - pb) / (hi - lo), g = s("svg", {viewBox: `0 0 ${W} ${Ht}`, role: "img", "aria-label": `${a.label}, expected balance for the next 12 months. Lowest ${money(a.low.bal)} on ${dfmt(a.low.d)}`}), step = niceStep(hi - lo);
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step){ const z = Math.abs(v) < step / 1000; g.append(s("line", {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: z ? "var(--muted)" : "var(--line)", "stroke-width": z ? 1.5 : 0.6})); g.append(s("text", {x: pl - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--muted)"}, z ? "$0" : step % 1000 ? money(v) : kfmt(v))); }
+  a.series.forEach(([d], i) => { if (d.endsWith("-01") && +d.slice(5, 7) % 2) g.append(s("text", {x: X(i), y: Ht - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--muted)"}, C.mLabel(d.slice(0, 7)))); });
+  g.append(s("path", {d: a.series.map(([, v], i) => (i ? `H${X(i).toFixed(1)}V${Y(v).toFixed(1)}` : `M${X(0).toFixed(1)},${Y(v).toFixed(1)}`)).join(""), fill: "none", stroke: "var(--bal)", "stroke-width": 2}));
+  const li = a.series.findIndex(x => x[0] === a.low.d); if (li >= 0){ g.append(s("circle", {cx: X(li), cy: Y(a.low.bal), r: 5, fill: a.low.bal < 0 ? "var(--warn)" : "var(--bal)"})); }
+  hover(g, a.series.map(([d, v], i) => ({i, m: d, v})), X, Y, p => `${dfmt(p.m)}: ${money(p.v)}`, W);
+  return g;
+}
+let movesAll = false;
+function movesTable(a){
+  const ev = a.ev.filter(e => e.kind !== "spread"), show = movesAll ? ev : ev.slice(0, 10), spread = a.ev.filter(e => e.kind === "spread").reduce((t, e) => t - e.amt, 0) / 12;
+  const iso = t => new Date(t).toISOString().slice(0, 10);
+  return h("div", {style: "margin-top:16px"}, h("h3", null, "What Comes Next"), h("div", {class: "tbl-scroll"}, h("table", null, h("thead", null, h("tr", null, h("th", null, "Date"), h("th", null, "What"), h("th", {class: "num"}, "Amount"), h("th", {class: "num"}, "Balance After"))),
+    h("tbody", null, show.map(e => h("tr", null, h("td", null, dfmt(iso(e.t))), h("td", null, e.what), h("td", {class: "num"}, money(e.amt)), h("td", {class: "num" + (e.bal < 0 && a.role !== "card" ? " neg" : "")}, money(e.bal))))))),
+    spread > 1 ? h("p", {class: "how"}, `Everyday spending of about ${money(spread)} a month also comes out, a little each day.`) : null,
+    ev.length > 10 ? h("button", {type: "button", class: "btn", style: "margin-top:12px", onclick: () => { movesAll = !movesAll; render(); }}, movesAll ? "Show fewer" : `Show all ${ev.length}`) : null);
+}
+
 /* ---------- Monthly transfers (KK 29 Dec 2026): how a month's pay is split across the accounts. A plan for months ahead, not a record. ---------- */
 let trMonth = null;
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -517,10 +567,8 @@ function transfers(){
   const plan = setting("transfers"), own = side === "joint" ? {} : setting("mytransfers"), first = C.addM(B.W.cur, 1), last = C.addM(B.W.cur, 12);
   const box = h("div");
   if (!(plan.tree || []).length) return h("div", {class: "card"}, h("p", null, "No transfer plan has been set up yet."));
-  // The private side hangs its own accounts off its share of the pay; the shared plan never names them.
-  const hang = ns => ns.map(n => ({...n, ...((own.names || {})[n.id] ? {name: own.names[n.id]} : {}), kids: (n.kids || []).length ? hang(n.kids) : n.id === own.under ? (own.kids || []).map(function mark(k){ return {...k, mine: true, kids: (k.kids || []).map(mark)}; }) : []}));
   const pick = (ns, id) => { for (const n of ns){ if (n.id === id) return n; const f = pick(n.kids, id); if (f) return f; } return null; };
-  const tree = hang(plan.tree), spans = C.periods(tree, first, last), at = trMonth ? Math.max(0, spans.findIndex(([a, b]) => trMonth >= a && trMonth <= b)) : 0, span = spans[at]; trMonth = span[0];
+  const tree = planTree(), spans = C.periods(tree, first, last), at = trMonth ? Math.max(0, spans.findIndex(([a, b]) => trMonth >= a && trMonth <= b)) : 0, span = spans[at]; trMonth = span[0];
   const spanLabel = span[0] === span[1] ? mLong(span[0]) : `${span[0].slice(0, 4) === span[1].slice(0, 4) ? mLong(span[0]).replace(/ \d{4}$/, "") : mLong(span[0])} – ${mLong(span[1])}`;
   const all = C.flow(tree, trMonth), mineRoot = side === "mine" && pick(all, own.under), roots = mineRoot ? [mineRoot] : all;
   const total = roots.reduce((s, n) => s + n.total, 0), move = d => h("button", {type: "button", class: "btn", "aria-label": d < 0 ? "Period before" : "Period after", disabled: !spans[at + d], onclick: () => { trMonth = spans[at + d][0]; render(); }}, d < 0 ? "‹" : "›");
