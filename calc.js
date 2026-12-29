@@ -355,7 +355,8 @@ function accountsAhead(D, tree, timing, side){
     if (a.state === "short"){ const lowT = at(a.low.d), by = new Map(); for (const e of a.ev) if (e.amt < 0 && e.kind !== "spread" && e.t <= lowT && e.t > lowT - 31 * day){ const o = by.get(e.what) || {what: e.what, n: 0, amt: 0}; o.n++; o.amt -= e.amt; by.set(e.what, o); } a.why = [...by.values()].sort((x, y) => y.amt - x.amt).slice(0, 3); }
   }
   const seen = out.filter(a => owners.includes(a.owner));
-  for (const a of seen) if (a.state === "short"){ const ok = seen.filter(o => o !== a && o.planned && o.state === "ok" && o.role !== "card" && o.role !== "loan" && o.low.bal + a.low.bal >= 0).sort((x, y) => y.low.bal - x.low.bal)[0]; a.cover = ok ? {label: ok.label, left: ok.low.bal + a.low.bal} : null; }
+  // only an account of the same side: joint money never covers a private shortfall, or the other way round
+  for (const a of seen) if (a.state === "short"){ const ok = seen.filter(o => o !== a && o.owner === a.owner && o.planned && o.state === "ok" && o.role !== "card" && o.role !== "loan" && o.low.bal + a.low.bal >= 0).sort((x, y) => y.low.bal - x.low.bal)[0]; a.cover = ok ? {label: ok.label, left: ok.low.bal + a.low.bal} : null; }
   return seen;
 }
 const dim = m => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).getUTCDate(); };
