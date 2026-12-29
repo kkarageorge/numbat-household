@@ -549,11 +549,12 @@ function transfers(){
   const save = (n, v) => { const mine = n.mine, src = JSON.parse(JSON.stringify(setting(mine ? "mytransfers" : "transfers"))); for (const k of ["_owner", "_by", "_at"]) delete src[k];
     const t = pick2(mine ? src.kids : src.tree, n.id); if (!t) return; const i = (t.later || []).map(([f]) => C.ym(f) <= trMonth).lastIndexOf(true); if (i >= 0) t.later[i][1] = v; else t.amt = v; change("settingSave", {owner: mine ? D.me.side : "joint", key: mine ? "mytransfers" : "transfers", value: src}); };
   const pick2 = (ns, id) => { for (const n of ns || []){ if (n.id === id) return n; const f = pick2(n.kids, id); if (f) return f; } return null; };
+  const weekly = (function any(ns){ return ns.some(n => n.week != null || any(n.kids)); })(roots);   // with no weekly steps, one column of monthly amounts is enough
   const tb = h("tbody"), walk = (n, from) => { tb.append(h("tr", null, h("td", null, h("b", null, n.name), h("div", {class: "how"}, [from ? "from " + from : "comes in", n.week != null ? `every ${DAYS[n.week]}` : n.when].filter(Boolean).join(" · ")), n.note ? h("div", {class: "how"}, n.note) : null),
-      h("td", {class: "num"}, n.rest ? h("span", {class: "muted"}, "what's left") : moneyInput(n.each, v => save(n, v))), h("td", {class: "num"}, money(n.total)))); n.kids.forEach(k => walk(k, n.name)); };
+      h("td", {class: "num"}, n.rest ? h("span", {class: "muted"}, "what's left") : moneyInput(n.each, v => save(n, v)), !weekly && n.rest ? h("div", null, money(n.total)) : null), weekly ? h("td", {class: "num"}, money(n.total)) : null)); n.kids.forEach(k => walk(k, n.name)); };
   (mineRoot ? mineRoot.kids : roots).forEach(n => walk(n, mineRoot ? "my share of pay" : null));
   box.append(h("div", {class: "card"}, h("h2", null, "Every Step, and the Amounts"), h("p", {class: "muted"}, "Change an amount and the picture follows. Nothing here moves any money: it's the plan for transfers you set up with the bank."),
-    h("table", null, h("thead", null, h("tr", null, h("th", null, "Goes to"), h("th", {class: "num"}, "Each Time"), h("th", {class: "num"}, C.mLabel(trMonth)))), tb)));
+    h("table", null, h("thead", null, h("tr", null, h("th", null, "Goes to"), h("th", {class: "num"}, weekly ? "Each Time" : "A Month"), weekly ? h("th", {class: "num"}, C.mLabel(trMonth)) : null)), tb)));
   return box;
 }
 
