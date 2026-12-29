@@ -368,7 +368,8 @@ function accountsTogether(list, today){
   return {id: null, label: "All Accounts", bal, series, low, ev, n: on.length, cards: on.some(a => a.role === "card" || a.role === "loan")};
 }
 /* The events as a list a person can add up (KK 29 Dec 2026: "there should be more debits in the table"): everyday spending, which leaves a little each day,
-   is gathered into one row an account, at least once a week and always before the next listed move, so each balance follows from the row above. */
+   is gathered at least once a week and always before the next listed move, so each balance follows from the row above.
+   One account shows a row for each budget line; several accounts together show a row for each account, or a year would run to thousands. */
 function moveRows(a){
   const out = [], day = 864e5; let held = new Map(), from = null, last = null, bal = a.bal;
   const flush = () => { for (const g of [...held.values()].sort((x, y) => x.amt - y.amt)){ bal += g.amt; if (g.amt <= -0.5) out.push({t: last, amt: g.amt, bal, label: g.label, kind: "spread", parts: [...g.by.values()].sort((x, y) => x.amt - y.amt)}); } held = new Map(); from = null; };
@@ -376,8 +377,8 @@ function moveRows(a){
     if (from != null && (e.kind !== "spread" || e.t >= from + 7 * day)) flush();
     if (e.kind !== "spread"){ bal = e.bal; out.push(e); continue; }
     if (from == null) from = e.t; last = e.t;
-    const g = held.get(e.label) || {label: e.label, amt: 0, by: new Map()}, p = g.by.get(e.line) || {line: e.line, what: e.what, amt: 0};
-    g.amt += e.amt; p.amt += e.amt; g.by.set(e.line, p); held.set(e.label, g);
+    const k = a.n ? e.label : e.line, g = held.get(k) || {label: e.label, amt: 0, by: new Map()}, p = g.by.get(e.line) || {line: e.line, what: e.what, amt: 0};
+    g.amt += e.amt; p.amt += e.amt; g.by.set(e.line, p); held.set(k, g);
   }
   flush(); return out;
 }
