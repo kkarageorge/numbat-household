@@ -10,7 +10,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   r.writeHead(200, {"content-type": types[path.extname(f)] || "text/plain"}); fs.createReadStream(f).pipe(r); }).listen(8765);
 (async () => {
   const b = await chromium.launch(); const errors = []; let fails = 0; const jobs = [];   // each job has its own browser context, so they run side by side
-  const views = ["overview", "budget", "budget?line=4", "spending?line=7", "transactions", "subscriptions", "plans", "mortgage", "longterm", "super", "transfers", "accounts", "accounts?g=day"];
+  const views = ["overview", "budget", "budget?line=4", "spending?line=7", "transactions", "plans", "mortgage", "longterm", "super", "transfers", "accounts", "accounts?g=day"];
   for (const [w, hgt] of [[384, 800], [720, 900], [1360, 900]]) for (const scheme of ["light", "dark"]) for (const who of ["kk", "b"]) {
     if (who === "b" && (scheme === "dark" || w === 720)) continue;
     jobs.push(async () => {
@@ -137,10 +137,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     await pg.setViewportSize({width: 384, height: 800}); await pg.waitForTimeout(150); if (await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) > 1) bad("sideways scroll on a phone"); await pg.locator("#choices").screenshot({path: `${out}/choices-phone.png`}); await pg.locator("#keydates").screenshot({path: `${out}/dates-phone.png`}); await pg.setViewportSize({width: 1360, height: 900});
     await pg.goto("http://localhost:8765/?who=kk#overview"); await pg.waitForSelector(".headline"); await pg.locator("#sides button", {hasText: "Mine"}).first().click(); await pg.waitForTimeout(100); if (/home loan/.test(await pg.textContent(".headline"))) bad("loan in Mine's answer"); await pg.locator("#sides button", {hasText: "All"}).first().click(); await pg.screenshot({path: `${out}/headline.png`});
     console.log("choices: effects, switches and key dates work, nothing saved"); }
-  await pg.goto("http://localhost:8765/?who=kk#subscriptions"); await pg.waitForSelector("main table");
-  { const txt = await pg.textContent("main"); if (!/STREAMFLIX/.test(txt) || !/Up from \$18\.99/.test(txt)) { fails++; console.log("subscriptions: STREAMFLIX or its price rise missing"); }
-    await pg.click("main tr:has-text('STREAMFLIX') button:has-text('Hide')"); await pg.waitForSelector("details:has-text('hidden as not a subscription')");
-    const after = await pg.textContent("main table tbody"); if (/STREAMFLIX/.test(after)) { fails++; console.log("subscriptions: hide did not work"); } else console.log("subscriptions: found, price rise flagged, hide works"); }
+  await pg.goto("http://localhost:8765/?who=kk#subscriptions"); await pg.waitForSelector(".headline"); if (/Subscriptions|Cash Check|Monthly Transfers/.test(await pg.innerText("header"))) { fails++; console.log("TABS: an old tab name is still there"); }   // KK 30 Dec 2026: tab removed, an old link opens Overview
   await pg.goto("http://localhost:8765/?who=kk#plans"); await pg.waitForSelector(".sctab");
   { const jsw = pg.locator("#oneoffs + div .switch").first();
     if (!(await jsw.isDisabled())) { fails++; console.log("PLANS: joint switch should need Edit first"); }

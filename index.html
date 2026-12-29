@@ -215,7 +215,7 @@ td.payee.sub{min-width:120px}
 .detailbox input{width:100%;min-height:40px;box-sizing:border-box}
 
 /* accounts */
-/* Cash Check: danger only for a balance below zero, --select plus an ink bar for the picked row (KK 29 Dec 2026) */
+/* Liquidity Check: danger only for a balance below zero, --select plus an ink bar for the picked row (KK 29 Dec 2026) */
 .acct .lnk:focus,.acct .lnk:focus-visible{outline-color:var(--ink)}.acctd td:first-child{white-space:nowrap}.acct th:first-child,.acct .band th{padding-left:8px}.acctd p{margin:0 0 8px}
 .acct td{padding:9px 8px}.acct .chk{width:40%;padding-left:28px}.acct .band th,.mx .band th{font-size:var(--t-body)}.acct .band th{padding:8px;position:static}.acct .b0 th{background:var(--joint)}.acct .b1 th{background:var(--indiv)}
 .acct .lnk{border:0;background:none;padding:0;font-family:inherit;font-weight:400;color:inherit;cursor:pointer;text-align:left}.acct .can{cursor:pointer}.acct .can:hover td{background:var(--head)}.acct .picked td,.acct .picked:hover td{background:var(--select)}.acct .picked td:first-child{box-shadow:inset 4px 0 0 var(--ink)}
@@ -231,7 +231,7 @@ td.payee.sub{min-width:120px}
 .lowest{margin-left:14px;padding-left:20px;border-left:1px solid var(--line)}.sum .lowest span,.lowest strong{color:var(--danger)}.lowest strong{margin-right:12px}@media (max-width:760px){.lowest{margin-left:0;padding-left:0;border:0}}.inout{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px 40px;align-items:start;margin-top:20px}.inout h4{margin:0 0 4px;padding-bottom:6px;font-size:var(--t-body);border-bottom:1px solid var(--line)}
 .inout td{padding-right:0}.inout td:first-child{padding-left:calc(var(--d,0)*var(--step))}.inout tr:has(.foldrow) td:first-child,.inout tbody:has(.foldrow) td:first-child{padding-left:calc(16px + var(--d,0)*var(--step))}
 @media (max-width:760px){.grid th:first-child,.grid td:first-child{max-width:150px}.bymonth{--step:8px}.bymonth .foldrow{min-height:32px}}.accbt{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.acct .onph{display:none}@media (max-width:760px){.acctd .wide,.acct .wide{display:none}.acct .onph{display:block;margin-top:2px}}
-/* monthly transfers: an org chart on a wide screen, an indented list on a narrow one */
+/* Bank Accounts: an org chart on a wide screen, an indented list on a narrow one */
 .trhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
 .trmonth{display:flex;align-items:center;gap:8px}.trmonth b{min-width:84px;text-align:center}.trmonth .btn{min-width:40px;min-height:40px}
 .ob{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);box-shadow:var(--shadow)}
@@ -338,8 +338,8 @@ footer{padding:24px 0;text-align:center;font-size:var(--t-quiet);color:var(--qui
   <header class="top"><div class="wrap">
     <div class="brand"><img src="icons/icon.svg" alt=""><span>Numbat</span></div>
     <nav class="tabs" aria-label="Screens">
-      <a href="#overview">Overview</a><a href="#budget">Actuals &amp; Forecasts</a><a href="#subscriptions">Subscriptions</a>
-      <a href="#plans">Plans</a><a href="#transfers">Monthly Transfers</a><a href="#accounts">Cash Check</a>
+      <a href="#overview">Overview</a><a href="#budget">Actuals &amp; Forecasts</a>
+      <a href="#plans">Plans</a><a href="#transfers">Bank Accounts</a><a href="#accounts">Liquidity Check</a>
     </nav>
     <div class="sides" id="sides" role="group" aria-label="Whose money" hidden>
       <button type="button" data-side="mine">Mine</button><button type="button" data-side="joint">Joint</button><button type="button" data-side="all">All</button>
