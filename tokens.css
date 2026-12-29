@@ -12,7 +12,7 @@
   --head:#F0F0F0;    /* table header, hover */
   --select:#E6E6E6;  /* the one picked row or button, always with an --ink bar or bold. Never hover, headers or groups */
   --line:#D1D1D1;    /* frames and row lines */
-  --action:#0F548C; --on-action:#FFFFFF;   /* main buttons, links in body text, focus, active tab underline. Never text in a table */
+  --action:#0F548C; --on-action:#FFFFFF;   /* main buttons, every link (tables too, KK 29 Dec 2026), focus, active tab underline. Never plain text */
   --joint:#F7EDE8; --indiv:#E8F0F8;        /* group bands and group marks only. Never data rows, picked rows or links */
   --danger:#B42318;  /* a shortfall, an error, late or delete, always beside a word. Never an ordinary negative number */
   --ok:#1A7F37; --on-ok:#FFFFFF;           /* something has been done (saved, verified). Never "this row is fine" */

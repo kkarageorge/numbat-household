@@ -13,8 +13,8 @@ module.exports = () => {
     if (!allowed.includes(c.color)) bad.push(`colour ${c.color} is not a text token on ${name(e)}`);
     if (!off && (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) < 4.5) bad.push(`contrast ${((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toFixed(1)} on ${name(e)}`);
     if (c.color === quiet && c.fontWeight === "700") bad.push(`quiet text in bold on ${name(e)}`);
-    if (c.color === action && e.closest("table")) bad.push(`action colour in a table on ${name(e)}`); }
-  for (const t of document.querySelectorAll("table")){ const n = new Set([...t.querySelectorAll("*")].filter(e => els.includes(e)).map(e => getComputedStyle(e).color)); if (n.size > 3) bad.push(`${n.size} text colours in a table: ${[...n].join(" ")}`); }
+    if (c.color === action && !e.closest("a,button")) bad.push(`action colour on something that is not a link or button: ${name(e)}`); }
+  for (const t of document.querySelectorAll("table")){ const n = new Set([...t.querySelectorAll("*")].filter(e => els.includes(e) && !e.closest("a,.btn.quiet")).map(e => getComputedStyle(e).color)); if (n.size > 3) bad.push(`${n.size} text colours in a table, links aside: ${[...n].join(" ")}`); }
   for (const c of document.querySelectorAll(".card")){ const m = [...c.querySelectorAll("h2")].filter(e => e.offsetParent).length; if (m > 1) bad.push(`${m} main titles in one card: ${name(c.querySelector("h2"))}`); }
   return [...new Set(bad)];
 };
