@@ -313,7 +313,7 @@ function accountsAhead(D, tree, timing, side){
     const go = (n, from, fromName, pay) => {
       const inn = n.total - (n.joined ? n.joined.amt : 0), to = n.acct, days = [];
       if (n.wk === true || n.week != null){ const w = n.week ?? (T.on || {})[n.id] ?? wkday; for (let t = at(m + "-01"); iso(t).slice(0, 7) === m; t += day) if (new Date(t).getUTCDay() === w) days.push(t); }
-      else if (n.wk){ if (pay >= today) for (let i = 1; i <= n.wk; i++) days.push(pay + 7 * i * day); }   // the plan starts with the next pay
+      else if (n.wk){ if (pay >= today) for (let i = 0; i < n.wk; i++) days.push(pay + 7 * (n.wk < 4 ? i + 1 : i) * day); }   // the plan starts with the next pay; a whole month's weeks start on pay day
       else days.push(pay);
       const each = n.week != null ? n.total / n.times : n.wk ? n.perWeek : inn, kind = n.wk || n.week != null ? "weekly" : "monthly";
       if (from !== to) for (const t of days){ if (from) put(from, t, -each, n.name, kind); if (to) put(to, t, each, "From " + (fromName || "pay"), kind); }
