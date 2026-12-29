@@ -514,7 +514,7 @@ function allowanceBox(){
     h("tr", {class: "total"}, h("td", null, "Left to split"), h("td", {class: "num"}, money(a.left))),
     h("tr", {class: "total"}, h("td", null, "Each person's share"), h("td", {class: "num"}, money(a.each)))));
   return h("details", {open: true}, h("summary", null, `How the allowance is worked out (${C.mLabel(B.W.cur)} pay, costs evened out over a year)`), t,
-    h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, `Tax set aside: ${money(-a.steps[1][1])} a month${later.map(([m, v]) => `, then ${money(v)} from ${C.mLabel(C.ym(m))}`).join("")}. What is left is split in two.`));
+    h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, `Tax set aside: ${money(-a.steps[1][1])} a month${later.map(([m, v]) => `, then ${money(v)} from ${C.mLabel(C.ym(m))}`).join("")}. ${(setting("allowance").savingsLater || []).filter(([m]) => C.ym(m) > B.W.cur).map(([m, v]) => `Joint savings start at ${money(v)} a month from ${C.mLabel(C.ym(m))}. `).join("")}What is left is split in two.`));
 }
 
 /* The transfer plan as this side sees it. The private side hangs its own accounts off its share of the pay; the shared plan never names them. */
@@ -634,7 +634,8 @@ function transfers(){
   const pick = (ns, id) => { for (const n of ns){ if (n.id === id) return n; const f = pick(n.kids, id); if (f) return f; } return null; };
   const tree = planTree(), spans = C.periods(tree, first, last), at = trMonth ? Math.max(0, spans.findIndex(([a, b]) => trMonth >= a && trMonth <= b)) : 0, span = spans[at]; trMonth = span[0];
   const spanLabel = span[0] === span[1] ? mLong(span[0]) : `${span[0].slice(0, 4) === span[1].slice(0, 4) ? mLong(span[0]).replace(/ \d{4}$/, "") : mLong(span[0])} – ${mLong(span[1])}`;
-  const all = C.flow(tree, trMonth), mineRoot = side === "mine" && pick(all, own.under), roots = mineRoot ? [mineRoot] : all;
+  const begun = ns => ns.filter(n => n.total || !(n.later || []).length).map(n => ({...n, kids: begun(n.kids)}));   // no box for an account that gets nothing yet (KK 30 Dec 2026)
+  const all = begun(C.flow(tree, trMonth)), mineRoot = side === "mine" && pick(all, own.under), roots = mineRoot ? [mineRoot] : all;
   const total = roots.reduce((s, n) => s + n.total, 0), move = d => h("button", {type: "button", class: "btn", "aria-label": d < 0 ? "Period before" : "Period after", disabled: !spans[at + d], onclick: () => { trMonth = spans[at + d][0]; render(); }}, d < 0 ? "‹" : "›");
   // What a box pays for: on hover, on keyboard focus and on a tap
   const pays = C.paysFor(D, all, first, last), tip = document.querySelector(".tip") || document.body.appendChild(h("div", {class: "tip", hidden: true})); tip.hidden = true;

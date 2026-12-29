@@ -197,8 +197,11 @@ function build(D, side, opts = {}){
 /* Tax to hold back in a month. taxLater = [[first month, amount], ...]: the hold-back changes by itself when a new
    tax year needs a different amount (27 Dec 2026). */
 function taxHoldAt(settings, m){
-  let t = +settings.taxHold || 0;
-  for (const [from, amt] of [...(settings.taxLater || [])].sort((a, b) => a[0] < b[0] ? -1 : 1)) if (ym(from) <= m) t = +amt || 0;
+  return amountAt(settings.taxHold, settings.taxLater, m);
+}
+function amountAt(start, later, m){
+  let t = +start || 0;
+  for (const [from, amt] of [...(later || [])].sort((a, b) => a[0] < b[0] ? -1 : 1)) if (ym(from) <= m) t = +amt || 0;
   return t;
 }
 function allowance(B, settings = {}){
@@ -207,7 +210,7 @@ function allowance(B, settings = {}){
   const school = B.lines.filter(l => l.owner === "joint" && l.dir === "out" && /school fees/i.test(l.name)).reduce((s, l) => s + l.next12 / 12, 0);
   const costs = B.lines.filter(l => l.owner === "joint" && l.dir === "out" && l.inCash && !skip.has(l.key) && !/school fees/i.test(l.name))
                        .reduce((s, l) => s + l.next12 / 12, 0);
-  const pay = (settings.payKeys || []).reduce((s, k) => s + f(k), 0), tax = taxHoldAt(settings, B.W.cur), sav = +settings.jointSavings || 0;
+  const pay = (settings.payKeys || []).reduce((s, k) => s + f(k), 0), tax = taxHoldAt(settings, B.W.cur), sav = amountAt(settings.jointSavings, settings.savingsLater, B.W.cur);   // the joint savings can start later too (KK 30 Dec 2026)
   const left = pay - tax - costs - sav - school;
   return {steps: [["Pay coming in", pay], ["Less tax set aside", -tax], ["Less joint costs", -costs], ["Less joint savings", -sav], ["Less school fees", -school]],
           left, each: left / 2};
@@ -431,6 +434,7 @@ function nextPays(tree, timing, today){
       if (!k.acct && k.kids.length){ go(k, src); continue; }
       const wk = k.wk || k.week != null, w = k.week ?? (T.on || {})[k.id] ?? T.weekday ?? 3, days = [];
       if (!wk) days.push(on); else if (typeof k.wk === "number") for (let i = 0; i < k.wk; i++) days.push(on + 7 * (k.wk < 4 ? i + 1 : i) * day); else for (let t = on; t < next; t += day) if (new Date(t).getUTCDay() === w) days.push(t);
+      if (!k.total){ go(k, k.name); continue; }   // a step that hasn't started yet
       const key = (wk ? "w" : "p") + days.map(iso).join(); if (!groups.has(key)) groups.set(key, {weekly: !!wk, day: wk && typeof k.wk !== "number" ? w : null, times: typeof k.wk === "number" ? k.wk : null, dates: days.map(iso), rows: []});
       groups.get(key).rows.push({id: k.id, to: k.name, from: src, amt: k.week != null ? k.each ?? k.total / k.times : k.perWeek ?? k.total - (k.joined ? k.joined.amt : 0), auto: !!k.auto, mine: !!k.mine});
       go(k, k.name); } };

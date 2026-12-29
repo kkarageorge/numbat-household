@@ -163,7 +163,8 @@ t("transfers: five weeks between pays need a top-up, paid on the Friday before a
     assert.deepEqual(N.map(x => [x.id, x.date]), [["p", "2027-01-08"], ["l", "2027-01-15"]]);
     assert.deepEqual(N[0].groups.map(g => [g.dates, g.rows.map(r => [r.to, r.from, r.amt])]), [[["2027-01-08"], [["H", null, 50], ["S", null, 450]]], [["2027-01-08", "2027-01-15", "2027-01-22", "2027-01-29"], [["W", "S", 112.5]]]]);
     assert.deepEqual(N[1].groups.map(g => [g.dates, g.rows.map(r => [r.to, r.from, r.amt])]), [[["2027-01-15"], [["H", null, 1000], ["B", "H", 530]]], [["2027-01-20", "2027-01-27", "2027-02-03", "2027-02-10"], [["C", "H", 120]]]]);
-    assert.equal(C.nextPays([{id: "l", amt: 1, kids: []}], {pay: {l: 15}}, "2027-05-14")[0].date, "2027-05-14"); }
+    assert.deepEqual(C.nextPays([{id: "l", name: "L", amt: 10, kids: [{id: "a", name: "A", acct: 1, rest: 1}, {id: "s", name: "S", acct: 2, amt: 0, later: [["2027-07", 4]]}]}], {pay: {l: 15}}, "2027-01-05")[0].groups.flatMap(g => g.rows.map(x => x.to)), ["A"]);   // an account that starts in July isn't listed in January
+  assert.equal(C.nextPays([{id: "l", amt: 1, kids: []}], {pay: {l: 15}}, "2027-05-14")[0].date, "2027-05-14"); }
   const R = C.holding({bal: 250, balDate: "2027-01-05", payDay: 15, payIn: 1000, out: 240, week: 3, months: 4});
   assert.deepEqual(R.map(x => [x.from, x.to, x.weeks, x.low, x.top, x.topOn]), [["2027-01-05", "2027-01-15", 2, 0, 230, "2027-01-13"], ["2027-01-15", "2027-02-15", 4, 40, 0, null], ["2027-02-15", "2027-03-15", 4, 80, 0, null], ["2027-03-15", "2027-04-15", 5, 0, 120, "2027-04-14"]]);
   assert.equal(C.holding({bal: 0, balDate: "2027-05-01", payDay: 15, payIn: 1, out: 0, week: 3, months: 1})[0].to, "2027-05-14");
