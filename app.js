@@ -570,7 +570,6 @@ function transfers(){
   const spanLabel = span[0] === span[1] ? mLong(span[0]) : `${span[0].slice(0, 4) === span[1].slice(0, 4) ? mLong(span[0]).replace(/ \d{4}$/, "") : mLong(span[0])} – ${mLong(span[1])}`;
   const all = C.flow(tree, trMonth), mineRoot = side === "mine" && pick(all, own.under), roots = mineRoot ? [mineRoot] : all;
   const total = roots.reduce((s, n) => s + n.total, 0), move = d => h("button", {type: "button", class: "btn", "aria-label": d < 0 ? "Period before" : "Period after", disabled: !spans[at + d], onclick: () => { trMonth = spans[at + d][0]; render(); }}, d < 0 ? "‹" : "›");
-  const wks = (function any(ns){ return ns.some(n => n.perWeek || any(n.kids)); })(roots);
   // What a box pays for: on hover, on keyboard focus and on a tap
   const pays = C.paysFor(D, all, first, last), tip = document.querySelector(".tip") || document.body.appendChild(h("div", {class: "tip", hidden: true})); tip.hidden = true;
   const about = n => { const ls = pays.get(n.id) || [], j = joins.find(x => x.to === n), src = j && j.up ? [[j.up.name, n.total - n.joined.amt], [j.from.name, n.joined.amt]] : [];
@@ -599,7 +598,7 @@ function transfers(){
   box.append(h("div", {class: "card"}, h("div", {class: "trhead"}, h("h2", {style: "margin:0"}, "Where a Month's Pay Goes"), h("div", {class: "trmonth"}, spans.length > 1 ? move(-1) : null, h("b", {"aria-live": "polite"}, spanLabel), spans.length > 1 ? move(1) : null)),
       org = h("div", {class: "org" + (side === "mine" ? " inz1" : "")}, h("ul", null, h("li", null, h("div", {class: "ob root"}, h("div", {class: "on"}, mineRoot ? "My share of pay" : "Pay in"), h("div", {class: "oa"}, money(total)), mineRoot && mineRoot.when ? h("div", {class: "how"}, mineRoot.when) : null),
         h("ul", null, (mineRoot ? mineRoot.kids : roots).map(node))))),
-      h("div", {class: "legend2"}, h("span", null, h("i", {class: "ob in"}), "Pay"), h("span", null, h("i", {class: "ob"}), "Bank account"), h("span", null, h("i", {class: "ob end"}), "Where it ends up"), wks ? h("span", null, h("i", {class: "wkp" + (zones.length ? " both" : side === "mine" ? " blue" : "")}), "Paid out weekly") : null, h("span", null, "Point at a box to see what it pays for; click to keep it open"))));
+      h("div", {class: "legend2"}, h("span", null, h("i", {class: "ob in"}), "Pay"), h("span", null, h("i", {class: "ob"}), "Bank account"), h("span", null, h("i", {class: "ob end"}), "Where it ends up"))));
   if (joins.length || zones.length){   // drawn once the boxes have their places, and again when the width changes; the narrow list says it in words instead
     const draw = () => { org.querySelectorAll(".jl,.zone").forEach(x => x.remove()); if (innerWidth < 1200) return; const o = org.getBoundingClientRect();
       const areas = zones.map(z => tops.filter(n => n.zone === z).flatMap(n => [...els.get(n).parentNode.querySelectorAll(".ob")].map(e => e.getBoundingClientRect()))), top = Math.min(...areas.flat().map(b => b.top)) - o.top - 58, foot = Math.max(...areas.flat().map(b => b.bottom)) - o.top + 12;
