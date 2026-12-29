@@ -381,7 +381,7 @@ function nextPays(tree, timing, today){
       if (!k.acct && k.kids.length){ go(k, src); continue; }
       const wk = k.wk || k.week != null, w = k.week ?? (T.on || {})[k.id] ?? T.weekday ?? 3, days = [];
       if (!wk) days.push(on); else if (typeof k.wk === "number") for (let i = 0; i < k.wk; i++) days.push(on + 7 * (k.wk < 4 ? i + 1 : i) * day); else for (let t = on; t < next; t += day) if (new Date(t).getUTCDay() === w) days.push(t);
-      const key = (wk ? "w" : "p") + days.map(iso).join(); if (!groups.has(key)) groups.set(key, {weekly: !!wk, dates: days.map(iso), rows: []});
+      const key = (wk ? "w" : "p") + days.map(iso).join(); if (!groups.has(key)) groups.set(key, {weekly: !!wk, day: wk && typeof k.wk !== "number" ? w : null, times: typeof k.wk === "number" ? k.wk : null, dates: days.map(iso), rows: []});
       groups.get(key).rows.push({id: k.id, to: k.name, from: src, amt: k.week != null ? k.each ?? k.total / k.times : k.perWeek ?? k.total - (k.joined ? k.joined.amt : 0), auto: !!k.auto, mine: !!k.mine});
       go(k, k.name); } };
     go(root, null);

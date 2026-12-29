@@ -622,14 +622,14 @@ function transfers(){
         h("tbody", null, rows.map(x => h("tr", {class: x.top ? "cur" : ""}, h("td", null, `${d2(x.from)} – ${d2(x.to)}`, x.paid ? null : h("div", {class: "how"}, "from the last bank balance")), h("td", {class: "num"}, x.weeks >= 5 ? h("b", null, String(x.weeks)) : String(x.weeks)), h("td", {class: "num"}, money(x.low)), h("td", {class: "num"}, x.top ? h("span", null, h("b", null, money(x.top)), h("div", {class: "how"}, "by " + d2(x.topOn))) : "—"))))),
       h("p", {class: "how"}, `Starts from the balance of ${money2(+acct.bal)} on ${dfmt(acct.balDate)}, from PocketSmith. Pay is taken as the ${H0.payDay}th, or the Friday before a weekend.`)));
   }
-  // what to move at the next pays (KK 29 Dec 2026, in place of the list of every step)
-  const onDay = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-AU", {weekday: "short", day: "numeric", month: "short", timeZone: "UTC"}).replace(",", ""), short = d => onDay(d).split(" ").slice(1).join(" ");
-  const next = C.nextPays(tree, plan.timing, D.today).map(p => side === "mine" ? {...p, groups: p.groups.map(g => ({...g, rows: g.rows.filter(r => r.mine)})).filter(g => g.rows.length)} : p).filter(p => p.groups.length);
-  box.append(h("div", {class: "card"}, h("h2", null, "Transfers for the Next Pays"), h("div", {class: "nextp"}, next.map(p => h("section", null,
-    h("div", {class: "nph"}, h("h3", null, p.name), h("b", null, money(side === "mine" ? p.groups.filter(g => !g.weekly).flatMap(g => g.rows).filter(r => !r.from).reduce((t, r) => t + r.amt, 0) : p.total))),
-    h("div", {class: "npd"}, `Estimated ${onDay(p.date)} ${p.date.slice(0, 4)}`),
-    p.groups.map(g => h("div", {class: "npg"}, h("div", {class: "npw"}, g.weekly ? `Each week: ${[onDay(g.dates[0]), ...g.dates.slice(1).map(short)].join(", ")}` : "On pay day"),
-      h("ul", null, g.rows.map(r => h("li", null, h("span", null, r.to, r.from || r.auto ? h("span", {class: "how"}, r.auto ? " taken by the bank" : ` from ${r.from}`) : null), h("span", {class: "num"}, money(r.amt))))))))))));
+  // What to move at the next pays, and beside it the weekly ones, which stay the same (KK 29 Dec 2026). What the bank takes by itself is a payment, so it is left out.
+  const onDay = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-AU", {weekday: "short", day: "numeric", month: "short", timeZone: "UTC"}).replace(",", "");
+  const next = C.nextPays(tree, plan.timing, D.today).map(p => ({...p, groups: p.groups.map(g => ({...g, rows: g.rows.filter(r => !r.auto && (side !== "mine" || r.mine))})).filter(g => g.rows.length)})).filter(p => p.groups.length);
+  const list = rows => h("ul", null, rows.map(r => h("li", null, h("span", null, r.to, r.from ? h("span", {class: "nfrom"}, "from " + r.from) : null), h("b", null, money(r.amt)))));
+  const weekly = next.flatMap(p => p.groups.filter(g => g.weekly).map(g => ({...g, title: g.times ? `For ${g.times} weeks from ${p.name}` : `Every ${DAYS[g.day]}`})));
+  box.append(h("div", {class: "card"}, h("h2", null, "Transfers to Make"), h("div", {class: "nextp"},
+    next.map(p => { const rows = p.groups.filter(g => !g.weekly).flatMap(g => g.rows); return rows.length ? h("section", null, h("h3", null, p.name), h("div", {class: "nsub"}, `About ${onDay(p.date)}`), list(rows)) : null; }),
+    weekly.length ? h("section", {class: "nfix"}, h("h3", null, "Every Week"), h("div", {class: "nsub"}, "Fixed amounts"), weekly.flatMap(g => [h("div", {class: "nday"}, g.title), list(g.rows)])) : null)));
   return box;
 }
 
