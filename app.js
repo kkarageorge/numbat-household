@@ -266,7 +266,7 @@ function budget(){
     if (!oOpen) continue;
     for (const dir of ["in", "out"]){
       const ds = ol.filter(l => l.dir === dir && !moved(l)); if (!ds.length) continue;
-      list.append(h("div", {class: "dir"}, h("span", null, dir === "in" ? "Cash Inflows" : "Cash Outflows"), h("span", {class: "num"}, money(total(ds)))));
+      list.append(h("div", {class: "dir"}, h("span", null, dir === "in" ? "Cash inflows" : "Cash outflows"), h("span", {class: "num"}, money(total(ds)))));
       const want = setting(o === "joint" ? "orderjoint" : "ordermine")[dir] || [], at = g => { const i = want.indexOf(g); return i < 0 ? want.length : i; };   // a saved order of categories first, the rest A to Z (KK 27 Dec 2026)
       const groups = [...new Set(ds.map(l => l.grp))].sort((x, y) => at(x) - at(y) || x.localeCompare(y)), only = groups.length === 1;   // a lone category needs no heading
       for (const g of groups){
@@ -299,7 +299,7 @@ function addLine(){
   const name = h("input", {type: "text", placeholder: "Name", "aria-label": "Name"});
   const grp = h("input", {type: "text", placeholder: "Group", list: "grp-list2", "aria-label": "Group"});
   const dl = h("datalist", {id: "grp-list2"}, ...[...new Set(D.lines.map(x => x.grp))].sort().map(g => h("option", {value: g})));
-  const dir = h("select", {"aria-label": "Cash inflow or outflow"}, h("option", {value: "out"}, "Cash Outflows"), h("option", {value: "in"}, "Cash Inflows"));
+  const dir = h("select", {"aria-label": "Cash inflow or outflow"}, h("option", {value: "out"}, "Cash outflows"), h("option", {value: "in"}, "Cash inflows"));
   const own = h("select", {"aria-label": "Whose"}, h("option", {value: "joint"}, "Joint"), hasMine() ? h("option", {value: D.me.side, selected: side === "mine"}, "Mine") : null);
   const ok = h("button", {class: "btn primary", onclick: async () => { if (!name.value.trim() || !grp.value.trim()) return;
     await change("lineSave", {owner: own.value, dir: dir.value, grp: grp.value.trim(), name: name.value.trim(), essential: false}); }}, "Add");
@@ -328,7 +328,7 @@ function lineDetail(l){
   const c = h("div", {class: "card"}), was = C.register(D, l).total, diff = Math.round(l.next12 - was);
   c.append(h("button", {class: "btn quiet back", onclick: () => go("budget")}, "‹ Back"),
     h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name),
-    h("div", {class: "muted", style: "font-size:13px"}, `${l.dir === "in" ? "Cash Inflow" : "Cash Outflow"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`),
+    h("div", {class: "muted", style: "font-size:13px"}, `${l.dir === "in" ? "Cash inflow" : "Cash outflow"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`),
     h("div", {class: "tiles three"},
       tile("Next 12 months", money(l.next12), `forecast, ${C.mLabel(C.addM(B.W.cur, 1))} – ${C.mLabel(C.addM(B.W.cur, 12))}`),
       tile("Last 12 months", money(was), l.dir === "in" ? "came in" : "actually spent"),
@@ -657,7 +657,7 @@ function splitEditor(){
   box.append(h("strong", null, `Split ${money2(Math.abs(E.total))}`));
   E.parts.forEach((p, i) => {
     const sel = h("select", {"aria-label": `Line for part ${i + 1}`, onchange: e => { p.line = +e.target.value || null; check(); }}, h("option", {value: ""}, "Pick a line"), ...opts(main, p.line),
-      h("optgroup", {label: main === "out" ? "Cash Inflows" : "Refund of spending"}, ...opts(main === "out" ? "in" : "out", p.line)));
+      h("optgroup", {label: main === "out" ? "Cash inflows" : "Refund of spending"}, ...opts(main === "out" ? "in" : "out", p.line)));
     if (p.line && sel.value !== String(p.line)) p.line = null;   // e.g. "Not sorted yet" can't hold a part
     const inp = h("input", {class: "money", inputmode: "decimal", "aria-label": `Amount for part ${i + 1}`, value: p.amount ? nf2.format(p.amount) : "",
       oninput: e => { p.auto = false; p.amount = Math.abs(parseMoney(e.target.value) || 0); check(); }});
@@ -725,7 +725,7 @@ function subscriptions(){
 
 /* ---------- Plans: one-off spending, the home loan and the long term on one page, with saved scenarios as tabs
    (KK 26-Dec-2026, like the business tool's scenarios: Edit / Save / Cancel, Duplicate, Delete).
-   A scenario holds the long-term choices, the extra loan repayment and which joint one-off plans are on. The Base Case is
+   A scenario holds the long-term choices, the extra loan repayment and which joint one-off plans are on. The Base case is
    the saved long-term settings, the plans' own switches and scenarios.baseExtra. Others live in the joint "scenarios" setting. */
 let scId = "base", scEdit = false, scDraft = null, scName = null;
 function scStore(){ const st = setting("scenarios"); return {baseExtra: +st.baseExtra || 0, list: Array.isArray(st.list) ? st.list : []}; }
@@ -756,14 +756,14 @@ async function scSave(){
   scEdit = false; scDraft = null; scName = null; render();
 }
 async function scDuplicate(){
-  const st = scStore(), v = scCurrent(), from = scId === "base" ? "Base Case" : (st.list.find(x => x.id === scId) || {}).name || "Scenario";
+  const st = scStore(), v = scCurrent(), from = scId === "base" ? "Base case" : (st.list.find(x => x.id === scId) || {}).name || "Scenario";
   const plansOn = {}; for (const p of D.plans || []) if (p.owner === "joint") plansOn[String(p.id)] = planOn(p, v);
   const id = "s" + Date.now().toString(36), name = from + " copy";
   if (await change("settingSave", {owner: "joint", key: "scenarios", value: {baseExtra: st.baseExtra, list: st.list.concat([{id, name, lt: scClean(v.lt), extra: v.extra, plansOn}])}})){
     scId = id; scEdit = true; scDraft = null; scName = name; render(); }
 }
 function scBar(){
-  const st = scStore(), tabs = [{id: "base", name: "Base Case"}].concat(st.list);
+  const st = scStore(), tabs = [{id: "base", name: "Base case"}].concat(st.list);
   const bar = h("div", {class: "card scbar"});
   bar.append(h("div", {class: "sctabs", role: "tablist", "aria-label": "Scenarios"}, ...tabs.map(t => h("button", {type: "button", role: "tab", class: "sctab", "aria-selected": String(t.id === scId),
     disabled: scEdit && t.id !== scId, onclick: () => { if (!scEdit){ scId = t.id; render(); } }}, t.name))));
@@ -778,7 +778,7 @@ function scBar(){
   } else {
     if (scId !== "base"){ const nm = h("input", {type: "text", value: scName || "", "aria-label": "Scenario name"}); nm.addEventListener("input", () => { scName = nm.value; }); acts.append(nm); }
     acts.append(h("button", {class: "btn primary", onclick: scSave}, "Save"), h("button", {class: "btn", onclick: () => { scEdit = false; scDraft = null; scName = null; render(); }}, "Cancel"),
-      h("span", {class: "muted", style: "font-size:13px"}, scId === "base" ? "Saving changes the Base Case for both of you." : "The Base Case stays as it is."));
+      h("span", {class: "muted", style: "font-size:13px"}, scId === "base" ? "Saving changes the base case for both of you." : "The Base case stays as it is."));
   }
   bar.append(acts);
   return bar;
@@ -968,7 +968,7 @@ function longtermSection(v){
       numRow(`${A}'s take-home a month`, p0.aTakeHome, v => set("aTakeHome", v)), numRow(`${biz} income a month (before tax)`, p0.biz, v => set("biz", v)),
       numRow("Joint loan repayment today", p0.fixedJoint, v => set("fixedJoint", v)), numRow(`${A}'s own top-up a month`, p0.top, v => set("top", v)),
       numRow("HECS owing now", p0.hecs, v => set("hecs", v)), numRow("HECS added each study year", p0.hecsNew, v => set("hecsNew", v))),
-    h("p", {class: "muted", style: "font-size:12px"}, `Base Case last changed by ${base._by || "—"}${base._at ? " on " + dfmt(base._at) : ""}.`));
+    h("p", {class: "muted", style: "font-size:12px"}, `Base case last changed by ${base._by || "—"}${base._at ? " on " + dfmt(base._at) : ""}.`));
   if (!scEdit) rail.querySelectorAll("input,select").forEach(x => { x.disabled = true; x.title = "Press Edit to change"; });
   const first = sc.all[0] || {};
   const res = h("div");
