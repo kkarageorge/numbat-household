@@ -143,6 +143,13 @@ t("transfers: five weeks between pays need a top-up, paid on the Friday before a
     assert.equal(r.H.ev.filter(e => e.amt === 720)[4].t, Date.parse("2027-05-14"));   // the 15th is a Saturday
     assert.equal(r.H.label, "Hold"); assert.equal(r.H.bank, "H");   // the plan's name, with the bank's beside it
     { const d = C.accountsAhead(DD, [{id: "pay", amt: 720, name: "Pay", kids: [{id: "h", acct: "H", rest: 1, name: "H", kids: [{id: "c", acct: "C", amt: 520, auto: true, day: 25, name: "Card"}]}]}], {pay: {pay: 15}}, "joint").find(a => a.id === "H"); assert.deepEqual(d.ev.slice(0, 2).map(e => [new Date(e.t).toISOString().slice(0, 10), e.amt]), [["2027-01-15", 720], ["2027-01-25", -520]]); assert.equal(d.bank, undefined); }   // cleared on its due date
+    { // a card paid by its statement: each payment is what was owed on the 11th, taken from the payer too, and the next one covers the rest
+      const L = C.accountsAhead(DD, [{id: "pay", amt: 720, name: "Pay", kids: [{id: "h", acct: "H", rest: 1, name: "H", kids: [{id: "c", acct: "C", amt: 520, auto: true, day: 25, stmt: 11, name: "Card", pays: "rest"}]}]}], {pay: {pay: 15}}, "joint"), c = L.find(a => a.id === "C"), h = L.find(a => a.id === "H"), ins = c.ev.filter(e => e.amt > 0), T = Date.parse;
+      const upTo = d => c.ev.filter(e => e.amt < 0 && e.t <= T(d)).reduce((t, e) => t - e.amt, 0);
+      assert.ok(Math.abs(ins[0].amt - (upTo("2027-01-11") - c.bal)) < 0.02); assert.ok(Math.abs(ins[1].amt - (upTo("2027-02-11") - upTo("2027-01-11"))) < 0.02);
+      assert.deepEqual(h.ev.filter(e => e.other === "C").map(e => -e.amt), ins.map(e => e.amt)); assert.equal(c.state, "ok");
+      const past = C.accountsAhead({...DD, today: "2027-01-20"}, [{id: "pay", amt: 720, name: "Pay", kids: [{id: "h", acct: "H", rest: 1, kids: [{id: "c", acct: "C", amt: 520, day: 25, stmt: 11, pays: "rest"}]}]}], {pay: {pay: 25}}, "joint").find(a => a.id === "C").ev.find(e => e.amt > 0);
+      assert.equal(past.amt, 100); }   // the statement day has gone: what is owed now, less anything bought since
     assert.equal(r.C.state, "ok"); assert.ok(r.C.ev.some(e => e.kind === "spread"));
     // pending payments after the last settled day count, once, and come off what is left of the month; a pay already gone starts no new weekly steps
     const P = C.accountsAhead({...DD, pending: [[1, "2026-12-29", -60, "SHOP", "C"], [2, "2026-12-28", -7, "OLD", "C"], [3, "2026-12-29", 25, "IN", "B"]]}, [{id: "pay", amt: 720, name: "Pay", kids: [{id: "h", acct: "H", rest: 1, kids: [{id: "c", acct: "C", amt: 520, wk: 3, pays: "rest"}]}]}], {pay: {pay: 15}}, "joint"), c = P.find(a => a.id === "C");

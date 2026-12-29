@@ -548,7 +548,7 @@ function accounts(){
     box.append(h("div", {class: "card chart acctd"}, h("div", {class: "acchd"}, h("h2", null, `${sel.label}, Next 12 Months`), h("div", {class: "accbt"}, seg, h("button", {type: "button", class: "btn", onclick: () => go("accounts", at(null, daily))}, "Show all accounts"))), h("p", null, facts), ...body(sel))); }
   else if (n){ const all = C.accountsTogether(list, D.today);
     box.append(h("div", {class: "card chart acctd"}, h("div", {class: "acchd"}, h("h2", null, "All Accounts, Next 12 Months"), h("div", {class: "accbt"}, seg)), h("p", null, `${n > 1 ? `The ${n} accounts above added together` : "The account above"}${all.cards ? ", less what is owed on the card" : ""}.${n > 1 ? " Transfers between them cancel out, so they are left out." : ""}`), ...body(all))); }
-  box.append(h("p", {class: "how acctd"}, "Uneven bills are put on the day they were paid last year, or on the 1st if there wasn't one. Everyday spending is spread evenly over the month. Pay is taken on its usual day, or the Friday before a weekend."));
+  box.append(h("p", {class: "how acctd"}, "Uneven bills are put on the day they were paid last year, or on the 1st if there wasn't one. Everyday spending is spread evenly over the month. Pay is taken on its usual day, or the Friday before a weekend. A credit card is paid what its last statement says, so spending after the statement waits a month."));
   return box;
 }
 function aheadChart(a){

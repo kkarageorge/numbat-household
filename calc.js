@@ -300,7 +300,7 @@ function accountsAhead(D, tree, timing, side){
   const day = 864e5, iso = t => new Date(t).toISOString().slice(0, 10), at = s => Date.parse(String(s).slice(0, 10) + "T00:00:00Z"), today = at(D.today), cur = iso(today).slice(0, 7);
   const months = Array.from({length: 13}, (_, i) => addM(cur, i)), end = at(months[12] + "-01") + (dim(months[12]) - 1) * day, T = timing || {}, wkday = T.weekday ?? 3;
   const payDate = (m, d) => { const t = at(`${m}-${String(Math.min(d, dim(m))).padStart(2, "0")}`), w = new Date(t).getUTCDay(); return t - (w === 6 ? 1 : w === 0 ? 2 : 0) * day; };
-  const acc = new Map((D.accounts || []).filter(a => a.bal != null).map(a => [a.id, {id: a.id, label: a.label, owner: a.owner, role: a.role, bal: +a.bal, balDate: String(a.balDate).slice(0, 10), ev: [], planned: false}]));
+  const acc = new Map((D.accounts || []).filter(a => a.bal != null).map(a => [a.id, {id: a.id, label: a.label, owner: a.owner, role: a.role, bal: +a.bal, balDate: String(a.balDate).slice(0, 10), balDate0: String(a.balDate).slice(0, 10), ev: [], planned: false}]));
   // 29 Dec 2026: payments still pending count too, or the balance looks days old. Ones on or before the last settled day are already in it.
   const pend = (D.pending || []).map(p => ({d: String(p[1]).slice(0, 10), amt: +p[2], id: p[4]})), spent = new Map();
   for (const a of acc.values()){ const mine = pend.filter(p => p.id === a.id && p.d > a.balDate && !(D.txns || []).some(x => x[4] === a.id && Math.abs(+x[2] - p.amt) < 0.005 && String(x[1]).slice(0, 10) >= p.d)); if (!mine.length) continue;
@@ -338,6 +338,14 @@ function accountsAhead(D, tree, timing, side){
         else put(id, r.m === cur ? Math.max(today + day, payD(r.m, lastDay(l.id, r.m))) : payD(r.m, lastDay(l.id, r.m)), -v, l.name, "bill", null, l.id); } });
   }
   function payD(m, d){ return at(`${m}-${String(Math.min(d, dim(m))).padStart(2, "0")}`); }
+  // A card paid by its statement (KK 30 Dec 2026): each payment is what was owed on the statement day, not the plan's average month. Spending after that day waits for the next one.
+  for (const n of all){ const c = n.stmt && acc.get(n.acct); if (!c || c.stmt) continue; c.stmt = true; let paid = 0;
+    const buys = [...(D.txns || []).filter(x => x[4] === c.id && +x[2] < 0).map(x => ({t: at(x[1]), amt: -x[2]})), ...pend.filter(p => p.id === c.id && p.amt < 0 && p.d > c.balDate0).map(p => ({t: at(p.d), amt: -p.amt}))];
+    for (const e of c.ev.filter(e => e.amt > 0 && e.kind === "monthly").sort((x, y) => x.t - y.t)){
+      let m = iso(e.t).slice(0, 7), S = payD(m, n.stmt); if (S >= e.t) S = payD(m = addM(m, -1), n.stmt);
+      const owed = -c.bal + (S < today ? -buys.filter(b => b.t > S).reduce((t, b) => t + b.amt, 0) : c.ev.filter(x => x.amt < 0 && x.t <= S).reduce((t, x) => t - x.amt, 0)), due = Math.max(0, Math.round((owed - paid) * 100) / 100), f = (acc.get(e.other) || {ev: []}).ev.find(x => x.t === e.t && x.other === c.id && x.amt < 0);
+      paid += due; e.amt = due; if (f) f.amt = -due; } }
+  for (const a of acc.values()) a.ev = a.ev.filter(e => e.amt);
   const owners = sideOwners(side, (D.me || {}).side), out = [...acc.values()];
   for (const a of out){
     a.ev.sort((x, y) => x.t - y.t || y.amt - x.amt);   // on one day money in is counted first
@@ -351,7 +359,7 @@ function accountsAhead(D, tree, timing, side){
     const open = a.series.filter(x => x[0].slice(0, 7) === cur).pop();
     a.drift = a.planned ? (b - (open ? open[1] : a.bal)) / 12 : 0;   // twelve whole months, so part of a month can't tip it
     const card = a.role === "card" || a.role === "loan";
-    a.state = !a.planned ? "none" : card ? (a.role === "card" && a.drift <= -50 ? "growing" : "ok") : a.first && a.drift <= -50 ? "drift" : a.first ? "short" : "ok";
+    a.state = !a.planned ? "none" : card ? (a.role === "card" && !a.stmt && a.drift <= -50 ? "growing" : "ok") : a.first && a.drift <= -50 ? "drift" : a.first ? "short" : "ok";
     if (a.state === "short"){ const lowT = at(a.low.d), by = new Map(); for (const e of a.ev) if (e.amt < 0 && e.t <= lowT && e.t > lowT - 31 * day){ const o = by.get(e.what) || {what: e.what, n: 0, amt: 0}; o.n = e.kind === "spread" ? 1 : o.n + 1; o.amt -= e.amt; by.set(e.what, o); } a.why = [...by.values()].sort((x, y) => y.amt - x.amt).slice(0, 3); }
   }
   const seen = out.filter(a => owners.includes(a.owner));
