@@ -313,7 +313,9 @@ function accountsAhead(D, tree, timing, side){
     const go = (n, from, fromName, pay) => {
       const inn = n.total - (n.joined ? n.joined.amt : 0), to = n.acct, days = [];
       if (n.wk === true || n.week != null){ const w = n.week ?? (T.on || {})[n.id] ?? wkday; for (let t = at(m + "-01"); iso(t).slice(0, 7) === m; t += day) if (new Date(t).getUTCDay() === w) days.push(t); }
-      else if (n.wk){ if (pay >= today) for (let i = 0; i < n.wk; i++) days.push(pay + 7 * (n.wk < 4 ? i + 1 : i) * day); }   // the plan starts with the next pay; a whole month's weeks start on pay day
+      else if (n.wk){ if (pay >= today) { const z = payD(m, 31);
+        for (let i = 0; i < n.wk; i++){ const t = pay + 7 * (n.wk < 4 ? i + 1 : i) * day; days.push(t > z && t <= z + 2 * day ? z : t); } } }   // a week that falls a day or two into the next month counts in its own (KK 30 Dec 2026: paid on 8 Feb, the fourth fell on 1 Mar, so Feb had three and Mar five)
+        // the plan starts with the next pay; a whole month's weeks start on pay day
       else days.push(n.day && pay >= today ? payDate(m, n.day) : pay);   // a card the bank clears on its own due date, after pay day
       const each = n.week != null ? n.total / n.times : n.wk ? n.perWeek : inn, kind = n.wk || n.week != null ? "weekly" : "monthly";
       if (from !== to) for (const t of days){ if (from) put(from, t, -each, n.name, kind, to, !to && Array.isArray(n.pays) && n.pays.length === 1 ? n.pays[0] : undefined); if (to) put(to, t, each, fromName || "From pay", kind, from); }
