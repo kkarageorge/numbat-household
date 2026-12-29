@@ -179,12 +179,13 @@ function balanceChart(extraSeries){
   return g;
 }
 function niceStep(range){ const r = range / 5, p = Math.pow(10, Math.floor(Math.log10(r || 1))); return [1, 2, 2.5, 5, 10].map(x => x * p).find(x => x >= r) || p * 10; }
-function hover(g, idx, X, Y, label, W){
+function hover(g, idx, X, Y, label, W, pick){
   const tip = document.querySelector(".tip") || document.body.appendChild(h("div", {class: "tip", hidden: true}));
   const dot = s("circle", {r: 4, fill: "var(--ink)", visibility: "hidden"}); g.append(dot);
+  const near = ev => { const r = g.getBoundingClientRect(), x = (ev.clientX - r.left) * W / r.width; let best = idx[0]; for (const p of idx) if (Math.abs(X(p.i) - x) < Math.abs(X(best.i) - x)) best = p; return best; };
+  if (pick){ g.style.cursor = "pointer"; g.addEventListener("click", ev => { tip.hidden = true; pick(near(ev)); }); }
   g.addEventListener("pointermove", ev => {
-    const r = g.getBoundingClientRect(), x = (ev.clientX - r.left) * W / r.width;
-    let best = idx[0]; for (const p of idx) if (Math.abs(X(p.i) - x) < Math.abs(X(best.i) - x)) best = p;
+    const best = near(ev);
     dot.setAttribute("cx", X(best.i)); dot.setAttribute("cy", Y(best.v)); dot.setAttribute("visibility", "visible");
     tip.textContent = label(best); tip.hidden = false; tip.style.left = Math.min(ev.clientX + 12, innerWidth - 220) + "px"; tip.style.top = (ev.clientY - 36) + "px";
   });
@@ -554,17 +555,23 @@ function aheadChart(a){
   a.series.forEach(([d], i) => { if (d.endsWith("-01") && +d.slice(5, 7) % (phone ? 3 : 2) === 1) g.append(s("text", {x: X(i), y: Ht - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--quiet)"}, C.mLabel(d.slice(0, 7)))); });
   g.append(s("path", {d: a.series.map(([, v], i) => (i ? `H${X(i).toFixed(1)}V${Y(v).toFixed(1)}` : `M${X(0).toFixed(1)},${Y(v).toFixed(1)}`)).join(""), fill: "none", stroke: "var(--bal)", "stroke-width": 2}));
   const li = a.series.findIndex(x => x[0] === a.low.d); if (li >= 0){ g.append(s("circle", {cx: X(li), cy: Y(a.low.bal), r: 5, fill: a.low.bal < 0 ? "var(--danger)" : "var(--bal)"})); }
-  hover(g, a.series.map(([d, v], i) => ({i, m: d, v})), X, Y, p => `${dfmt(p.m)}: ${money(p.v)}`, W);
+  hover(g, a.series.map(([d, v], i) => ({i, m: d, v})), X, Y, p => `${dfmt(p.m)}: ${money(p.v)}`, W, p => jumpTo(p.m));
   return g;
 }
-let movesAll = false;
+/* A click on the chart takes the list below it to that date, or the closest one that has something on it (KK 29 Dec 2026). */
+function jumpTo(d){
+  const box = document.querySelector(".moves"), rows = [...box.querySelectorAll("tr[data-t]")]; if (!rows.length) return;
+  const t = Date.parse(d + "T00:00:00Z"), off = r => Math.abs(+r.dataset.t - t), least = Math.min(...rows.map(off)), day = rows.find(r => off(r) === least).dataset.t, first = rows.find(r => r.dataset.t === day);
+  rows.forEach(r => r.classList.toggle("picked", r.dataset.t === day));
+  box.scrollTop = first.offsetTop - box.querySelector("thead").offsetHeight;
+  if (box.getBoundingClientRect().bottom > innerHeight) box.scrollIntoView({block: "end"});
+}
 function movesTable(a){
-  const ev = a.ev.filter(e => e.kind !== "spread"), show = movesAll ? ev : ev.slice(0, 10), spread = a.ev.filter(e => e.kind === "spread").reduce((t, e) => t - e.amt, 0) / 12;
+  const ev = a.ev.filter(e => e.kind !== "spread"), spread = a.ev.filter(e => e.kind === "spread").reduce((t, e) => t - e.amt, 0) / 12;
   const iso = t => new Date(t).toISOString().slice(0, 10);
-  return h("div", {style: "margin-top:16px"}, h("h3", null, "What Comes Next"), h("div", {class: "tbl-scroll"}, h("table", null, h("thead", null, h("tr", null, h("th", null, "Date"), h("th", null, "What"), a.n ? h("th", {class: "wide"}, "Account") : null, h("th", {class: "num"}, "Debit"), h("th", {class: "num"}, "Credit"), h("th", {class: "num"}, "Balance After"))),
-    h("tbody", null, show.map(e => h("tr", null, h("td", null, dfmt(iso(e.t))), h("td", null, lineLink(e.line, e.what)), a.n ? h("td", {class: "wide"}, e.label) : null, h("td", {class: "num"}, e.amt < 0 ? money(-e.amt) : ""), h("td", {class: "num"}, e.amt > 0 ? money(e.amt) : ""), h("td", {class: "num" + (e.bal < 0 && a.role !== "card" ? " neg" : "")}, money(e.bal))))))),
-    spread > 1 ? h("p", {class: "how"}, `Everyday spending of about ${money(spread)} a month also comes out, a little each day.`) : null,
-    ev.length > 10 ? h("button", {type: "button", class: "btn", style: "margin-top:12px", onclick: () => { movesAll = !movesAll; render(); }}, movesAll ? "Show fewer" : `Show all ${ev.length}`) : null);
+  return h("div", {style: "margin-top:16px"}, h("h3", null, "What Comes Next"), h("div", {class: "tbl-scroll moves", tabindex: 0}, h("table", null, h("thead", null, h("tr", null, h("th", null, "Date"), h("th", null, "What"), a.n ? h("th", {class: "wide"}, "Account") : null, h("th", {class: "num"}, "Debit"), h("th", {class: "num"}, "Credit"), h("th", {class: "num"}, "Balance After"))),
+    h("tbody", null, ev.map(e => h("tr", {"data-t": e.t}, h("td", null, dfmt(iso(e.t))), h("td", null, lineLink(e.line, e.what)), a.n ? h("td", {class: "wide"}, e.label) : null, h("td", {class: "num"}, e.amt < 0 ? money(-e.amt) : ""), h("td", {class: "num"}, e.amt > 0 ? money(e.amt) : ""), h("td", {class: "num" + (e.bal < 0 && a.role !== "card" ? " neg" : "")}, money(e.bal))))))),
+    spread > 1 ? h("p", {class: "how"}, `Everyday spending of about ${money(spread)} a month also comes out, a little each day.`) : null);
 }
 
 /* ---------- Monthly transfers (KK 29 Dec 2026): how a month's pay is split across the accounts. A plan for months ahead, not a record. ---------- */
