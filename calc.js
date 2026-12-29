@@ -306,7 +306,7 @@ function accountsAhead(D, tree, timing, side){
   for (const a of acc.values()){ const mine = pend.filter(p => p.id === a.id && p.d > a.balDate && !(D.txns || []).some(x => x[4] === a.id && Math.abs(+x[2] - p.amt) < 0.005 && String(x[1]).slice(0, 10) >= p.d)); if (!mine.length) continue;
     a.bal = Math.round((a.bal + mine.reduce((t, p) => t + p.amt, 0)) * 100) / 100; a.balDate = mine.map(p => p.d).sort().pop(); a.pending = mine.length;
     spent.set(a.id, mine.filter(p => p.amt < 0 && !pend.some(o => o.id !== p.id && Math.abs(o.amt + p.amt) < 0.005)).reduce((t, p) => t - p.amt, 0)); }
-  const put = (id, t, amt, what, kind, other) => { const a = acc.get(id); if (!a) return; a.planned = true; if (amt && t <= end && t >= today && !(t === today && a.balDate === D.today)) a.ev.push({t, amt, what, kind, other}); };
+  const put = (id, t, amt, what, kind, other, line) => { const a = acc.get(id); if (!a) return; a.planned = true; if (amt && t <= end && t >= today && !(t === today && a.balDate === D.today)) a.ev.push({t, amt, what, kind, other, line}); };
   const firstM = months[1];
   for (const m of months){
     const roots = flow(tree, m < firstM ? firstM : m);
@@ -334,8 +334,8 @@ function accountsAhead(D, tree, timing, side){
       for (const r of rows){ let v = part(r.m === cur ? r.left : r.forecast);
         if (r.m === cur && v > 0){ const used = Math.min(v, spent.get(id) || 0); v -= used; if (used) spent.set(id, spent.get(id) - used); }   // pending spending is part of this month's
         if (!(v > (r.m === cur ? 1 : 0))) continue;
-        if (even){ const a = r.m === cur ? today + day : at(r.m + "-01"), z = at(r.m + "-01") + (dim(r.m) - 1) * day, n = Math.round((z - a) / day) + 1; if (n > 0) for (let t = a; t <= z; t += day) put(id, t, -v / n, l.name, "spread"); }
-        else put(id, r.m === cur ? Math.max(today + day, payD(r.m, lastDay(l.id, r.m))) : payD(r.m, lastDay(l.id, r.m)), -v, l.name, "bill"); } });
+        if (even){ const a = r.m === cur ? today + day : at(r.m + "-01"), z = at(r.m + "-01") + (dim(r.m) - 1) * day, n = Math.round((z - a) / day) + 1; if (n > 0) for (let t = a; t <= z; t += day) put(id, t, -v / n, l.name, "spread", null, l.id); }
+        else put(id, r.m === cur ? Math.max(today + day, payD(r.m, lastDay(l.id, r.m))) : payD(r.m, lastDay(l.id, r.m)), -v, l.name, "bill", null, l.id); } });
   }
   function payD(m, d){ return at(`${m}-${String(Math.min(d, dim(m))).padStart(2, "0")}`); }
   const owners = sideOwners(side, (D.me || {}).side), out = [...acc.values()];

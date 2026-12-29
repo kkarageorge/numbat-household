@@ -202,7 +202,7 @@ details>summary{cursor:pointer;color:var(--quiet);margin:8px 0}
 .back{display:none}
 .saved{font-size:var(--t-quiet);color:var(--ok);margin-left:8px}
 
-.list .fold .tw,.list .own{font-weight:400}td a,td .btn.quiet{color:var(--ink);text-decoration:underline}
+.list .fold .tw,.list .own{font-weight:400}#back{margin-right:-12px}.tip a,td a,td .btn.quiet{color:var(--ink);text-decoration:underline}
 /* transactions */
 .filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .filters input[type=search]{flex:1;min-width:180px}
@@ -309,7 +309,7 @@ footer{padding:24px 0;text-align:center;font-size:var(--t-quiet);color:var(--qui
   .wrap{padding:0 10px}
   .brand span{display:none}
   header.top .wrap{gap:8px}
-  #refresh{order:1;margin-left:auto}
+  #back{order:1;margin-left:auto}#refresh{order:1}
   .stamp{order:2}
   nav.tabs{order:3;flex-basis:100%}
   nav.tabs a{padding:10px 8px 8px}
@@ -334,6 +334,7 @@ footer{padding:24px 0;text-align:center;font-size:var(--t-quiet);color:var(--qui
       <button type="button" data-side="mine">Mine</button><button type="button" data-side="joint">Joint</button><button type="button" data-side="all">All</button>
     </div>
     <span class="stamp" id="stamp"></span>
+    <button type="button" class="btn icon" id="back" title="Back" aria-label="Back" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4"/><path d="M11 5l-7 7 7 7"/></svg></button>
     <button type="button" class="btn icon" id="refresh" title="Refresh" aria-label="Refresh"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg></button>
   </div></header>
   <div class="wrap">

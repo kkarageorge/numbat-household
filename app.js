@@ -42,6 +42,11 @@ function parseRoute(){
 }
 function go(view, q){ const qs = new URLSearchParams(q || {}).toString(); location.hash = view + (qs ? "?" + qs : ""); }
 
+// a budget account's name that opens its forecast (KK 29 Dec 2026)
+const lineLink = (id, text) => id && linesById().has(id) ? h("a", {href: `#budget?line=${id}`, title: "Open the forecast"}, text) : text;
+/* Back button: each screen in the tab's history is numbered, so Back never leaves Numbat, and going back returns to the same place on the page. */
+let at = 0; const places = {};
+function track(){ const seen = history.state && history.state.n != null, back = seen && history.state.n < at; if (!seen) history.replaceState({n: at + 1}, ""); at = history.state.n; $("#back").disabled = at < 1; return back; }
 function stamp(){
   const el = $("#stamp"); if (!D) return;
   el.textContent = (savedAt ? `${savedAt.word} ${time(savedAt.at)} · ` : "") + `Bank data ${dfmt(String(D.synced || "").slice(0, 10))}`;
@@ -557,7 +562,7 @@ function movesTable(a){
   const ev = a.ev.filter(e => e.kind !== "spread"), show = movesAll ? ev : ev.slice(0, 10), spread = a.ev.filter(e => e.kind === "spread").reduce((t, e) => t - e.amt, 0) / 12;
   const iso = t => new Date(t).toISOString().slice(0, 10);
   return h("div", {style: "margin-top:16px"}, h("h3", null, "What Comes Next"), h("div", {class: "tbl-scroll"}, h("table", null, h("thead", null, h("tr", null, h("th", null, "Date"), h("th", null, "What"), a.n ? h("th", {class: "wide"}, "Account") : null, h("th", {class: "num"}, "Debit"), h("th", {class: "num"}, "Credit"), h("th", {class: "num"}, "Balance After"))),
-    h("tbody", null, show.map(e => h("tr", null, h("td", null, dfmt(iso(e.t))), h("td", null, e.what), a.n ? h("td", {class: "wide"}, e.label) : null, h("td", {class: "num"}, e.amt < 0 ? money(-e.amt) : ""), h("td", {class: "num"}, e.amt > 0 ? money(e.amt) : ""), h("td", {class: "num" + (e.bal < 0 && a.role !== "card" ? " neg" : "")}, money(e.bal))))))),
+    h("tbody", null, show.map(e => h("tr", null, h("td", null, dfmt(iso(e.t))), h("td", null, lineLink(e.line, e.what)), a.n ? h("td", {class: "wide"}, e.label) : null, h("td", {class: "num"}, e.amt < 0 ? money(-e.amt) : ""), h("td", {class: "num"}, e.amt > 0 ? money(e.amt) : ""), h("td", {class: "num" + (e.bal < 0 && a.role !== "card" ? " neg" : "")}, money(e.bal))))))),
     spread > 1 ? h("p", {class: "how"}, `Everyday spending of about ${money(spread)} a month also comes out, a little each day.`) : null,
     ev.length > 10 ? h("button", {type: "button", class: "btn", style: "margin-top:12px", onclick: () => { movesAll = !movesAll; render(); }}, movesAll ? "Show fewer" : `Show all ${ev.length}`) : null);
 }
@@ -577,7 +582,7 @@ function transfers(){
   // What a box pays for: on hover, on keyboard focus and on a tap
   const pays = C.paysFor(D, all, first, last), tip = document.querySelector(".tip") || document.body.appendChild(h("div", {class: "tip", hidden: true})); tip.hidden = true;
   const about = n => { const ls = pays.get(n.id) || [], j = joins.find(x => x.to === n), src = j && j.up ? [[j.up.name, n.total - n.joined.amt], [j.from.name, n.joined.amt]] : [];
-    return !ls.length && !n.note && !src.length ? null : [h("div", {class: "tpn"}, n.name), n.note ? h("div", {class: "tpd"}, n.note) : null, src.length ? h("div", {class: "tph"}, "Comes from") : null, src.length ? h("ul", null, src.map(([a, v]) => h("li", null, `${a} `, h("b", null, money(v))))) : null, ls.length ? h("div", {class: "tph"}, "Pays for") : null, ls.length ? h("ul", {class: ls.length > 8 ? "tcols" : ""}, ls.map(l => h("li", null, l.name, l.code ? h("span", null, " " + l.code) : null))) : null]; };
+    return !ls.length && !n.note && !src.length ? null : [h("div", {class: "tpn"}, n.name), n.note ? h("div", {class: "tpd"}, n.note) : null, src.length ? h("div", {class: "tph"}, "Comes from") : null, src.length ? h("ul", null, src.map(([a, v]) => h("li", null, `${a} `, h("b", null, money(v))))) : null, ls.length ? h("div", {class: "tph"}, "Pays for") : null, ls.length ? h("ul", {class: ls.length > 8 ? "tcols" : ""}, ls.map(l => h("li", null, lineLink(l.id, l.name), l.code ? h("span", null, " " + l.code) : null))) : null]; };
   let pinned = null;   // a click keeps the note open, fixed to the page, until the ×, Escape, a click elsewhere or the same box again (KK 29 Dec 2026)
   const away = e => { if (!tip.contains(e.target) && !(pinned && pinned.contains(e.target))) hideTip(); }, esc = e => { if (e.key === "Escape") hideTip(); };
   const showTip = (n, el, pin) => { if (pinned && !pin) return; if (pin && pinned === el) return hideTip(); if (pin) hideTip();
@@ -1164,8 +1169,10 @@ function start(){
   document.querySelectorAll("#sides button").forEach(b => b.addEventListener("click", () => { side = b.dataset.side; localStorage.setItem("numbat-household-side", side); rebuild(); render(); }));
   $("#refresh").addEventListener("click", refreshNow);
   $("#signout").addEventListener("click", () => H.signOut());
+  history.scrollRestoration = "manual"; if (!history.state || history.state.n == null) history.replaceState({n: 0}, ""); at = history.state.n; $("#back").disabled = at < 1;
+  $("#back").addEventListener("click", () => history.back());
   parseRoute();
-  window.addEventListener("hashchange", () => { parseRoute(); render(); if (route.view !== "budget") scrollTo(0, 0); });
+  window.addEventListener("hashchange", () => { places[at] = scrollY; const back = track(); parseRoute(); render(); if (back) scrollTo(0, places[at] || 0); else if (route.view !== "budget") scrollTo(0, 0); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && D && !H.test) refresh(true); });
   window.addEventListener("online", () => refresh(true));
   refresh(true);
