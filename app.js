@@ -597,8 +597,9 @@ function aheadMonths(a, mon, only, days){
     const r = M[0], open = Math.round(r.open), into = Math.round(r.in), end = Math.round(r.end), fig = (k, v, c) => h("div", {class: c || null}, h("span", null, k), money(v)), sign = t => h("b", {"aria-hidden": "true"}, t);
     const half = (name, trs) => h("section", null, h("h4", null, name), trs.length ? h("table", {class: "bymonth"}, h("tbody", null, trs)) : h("p", {class: "muted"}, "Nothing this month"));
     return h("div", {class: "onem"}, head(new Date(mon + "-01T00:00:00Z").toLocaleString("en-AU", {month: "long", year: "numeric", timeZone: "UTC"})),
-      h("div", {class: "sum"}, fig("Opening", open), sign("+"), fig("Money In", into), sign("−"), fig("Money Out", open + into - end), sign("="), fig("Closing Balance", end, "ans")),
-      a.role !== "card" && r.low <= -1 ? h("p", {class: "lowest"}, h("strong", null, `Lowest balance ${money(r.low)} on ${dfmt(r.lowOn)}`), h("a", {href: location.hash, onclick: ev => { ev.preventDefault(); days(r.lowOn); }}, "See the days")) : null,
+      h("div", {class: "sum"}, fig("Opening", open), sign("+"), fig("Money In", into), sign("−"), fig("Money Out", open + into - end), sign("="), fig("Closing Balance", end, "ans"),
+        // Dips below zero but ends the month above it: a risk. Ends it below zero: a shortfall (KK 30 Dec 2026)
+        a.role !== "card" && r.low <= -1 ? h("div", {class: "lowest"}, h("span", null, end < 0 ? "Balance Shortfall" : "Minimum Balance Risk"), h("strong", null, `${money(r.low)} on ${dfmt(r.lowOn).replace(/ \d+$/, "")}`), h("a", {href: location.hash, onclick: ev => { ev.preventDefault(); days(r.lowOn); }}, "See the days")) : null),
       h("div", {class: "inout"}, half("Money In", inn), half("Money Out", out)));
   }
   const bal = (cls, name, k) => h("tr", {class: cls}, h("td", null, name), M.map(r => h("td", {class: red(r[k])}, money(r[k]))));
