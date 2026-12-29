@@ -172,4 +172,17 @@ t("transfers: five weeks between pays need a top-up, paid on the Friday before a
   assert.deepEqual(R.map(x => [x.from, x.to, x.weeks, x.low, x.top, x.topOn]), [["2027-01-05", "2027-01-15", 2, 0, 230, "2027-01-13"], ["2027-01-15", "2027-02-15", 4, 40, 0, null], ["2027-02-15", "2027-03-15", 4, 80, 0, null], ["2027-03-15", "2027-04-15", 5, 0, 120, "2027-04-14"]]);
   assert.equal(C.holding({bal: 0, balDate: "2027-05-01", payDay: 15, payIn: 1, out: 0, week: 3, months: 1})[0].to, "2027-05-14");
 });
+t("this year: to date, one month, the full year and years without a forecast", () => {
+  const ms = y => Array.from({length: 12}, (_, i) => `${y}-${String(i + 1).padStart(2, "0")}-01`);
+  const Q = {today: "2027-03-15", me: {side: "kk"}, accounts: [], lines: [{id: 1, owner: "joint", dir: "in", grp: "Pay", name: "Pay", inCash: true}, {id: 2, owner: "joint", dir: "out", grp: "Food", name: "Food", inCash: true},
+      {id: 3, owner: "joint", dir: "out", grp: "Bills", name: "Rates", inCash: true}, {id: 4, owner: "joint", dir: "out", grp: "T", name: "To Kay", inCash: true, transfer: true, twin: 5}, {id: 5, owner: "kk", dir: "in", grp: "Income", name: "Share", inCash: true, transfer: true, counts: true, twin: 4}, {id: 6, owner: "joint", dir: "out", grp: "Loan", name: "Interest", inCash: false}],
+    budget: ms(2027).flatMap(m => [[1, m, 1000, "decided"], [2, m, 310, "decided"], [3, m, ["03", "09"].includes(m.slice(5, 7)) ? 200 : 0, ["03", "09"].includes(m.slice(5, 7)) ? "known" : "off"], [4, m, 100, "decided"], [5, m, 100, "decided"], [6, m, 50, "decided"]]),
+    actuals: [[1, "2027-01-01", 1000, 1], [1, "2027-02-01", 1000, 1], [2, "2027-01-01", 300, 9], [2, "2027-02-01", 350, 9], [2, "2027-03-01", 100, 3], [4, "2027-01-01", 100, 1], [5, "2027-01-01", 100, 1], [2, "2026-11-01", 10, 1], [2, "2026-12-01", 20, 1], [2, "2025-12-01", 5, 1]]};
+  const Y = C.yearView(Q, "joint", 2027), pick = id => Y.lines.filter(l => l.id === id), food = s => C.yearSum(Y, pick(2), s), r = v => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Math.round(x)]));
+  assert.deepEqual(r(food("ytd")), {actual: 750, forecast: 770, end: 300 + 350 + 310 * 10});   // half of March has gone: 310 + 310 + 150
+  assert.deepEqual(r(food("2027-02")), {actual: 350, forecast: 310, end: 350}); assert.deepEqual(r(food("2027-03")), {actual: 100, forecast: 150, end: 310}); assert.deepEqual(r(food("2027-06")), {actual: 310, forecast: 310, end: 310}); assert.deepEqual(r(food("year")), {actual: 3750, forecast: 3720, end: 3750});
+  assert.deepEqual(r(C.yearSum(Y, pick(3), "ytd")), {actual: 0, forecast: 0, end: 400});   // the March bill isn't paid yet: no saving, still expected
+  assert.equal(pick(6).length, 0); assert.equal(pick(4)[0].moved, true); assert.equal(C.yearView(Q, "all", 2027).lines.filter(l => l.id > 3).length, 0); assert.equal(C.yearView(Q, "mine", 2027).lines[0].moved, false);
+  assert.equal(Y.hasForecast, true); assert.deepEqual(Y.years, [2026, 2027]); const P = C.yearView(Q, "joint", 2026); assert.equal(P.hasForecast, false); assert.deepEqual(C.yearSum(P, P.lines, "year").actual, 30);
+});
 console.log(`\n${n} passed`);

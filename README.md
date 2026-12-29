@@ -1,6 +1,6 @@
 # Numbat (household)
 
-A cash flow website for two people: one shared ("Joint") side they both see and edit, and a private side ("Mine") that only its owner can see. It replaces a joint expenses spreadsheet with a 12-month forecast, a long-term loan model and a mortgage what-if.
+A cash flow website for two people: one shared ("Joint") side they both see and edit, and a private side ("Mine") that only its owner can see. It replaces a joint expenses spreadsheet with a view of the year, a 12-month forecast and a long-term home loan model.
 
 **This repository holds code only.** There are no names, figures, payees or account names here. All data and settings live in a Supabase database behind sign-in. Screenshots and tests use made-up data.
 
@@ -11,7 +11,7 @@ A cash flow website for two people: one shared ("Joint") side they both see and 
 - A privacy test (run as a stand-in second person, a stranger and a signed-out visitor; it rolls itself back) proves this. It and the database migrations are kept privately, because they name accounts.
 
 ## Screens
-Overview · Budget (forecast by line for the next 12 months, with the last 12 months of transactions on the line underneath) · Transactions (search, move to a line, "always for this payee", split a purchase over several lines) · Big plans (one-offs and their effect on the lowest point) · Mortgage (extra-per-month what-if) · Long-term (loan or living model).
+This Year (are we on track: what is left over, spending against forecast by category, goals, big bills; a month, the year to date or the full year) · Actuals & Forecasts (each line's forecast, rationale and last 12 months of transactions) · Bank Accounts (how each pay is split across the accounts) · Liquidity Check (whether any account runs short) · Long Term (when the home loan is gone, the choices that change it, income by year; Super on Mine). Old links to `#overview`, `#plans`, `#mortgage` and `#super` still work. The name for money moved out on This Year is the joint setting `year` (`moved`: `all`, `joint`, `mine`).
 
 Add `?test=1` to the address for test mode: every change runs through the real database functions inside a transaction that is always undone, so nothing is kept.
 
@@ -29,7 +29,7 @@ Add `?test=1` to the address for test mode: every change runs through the real d
 | `tests/` | `node tests/calc.test.js`, `node tests/super.test.js`, `node tests/browser/run.js` (Playwright, made-up data) |
 
 ## Super
-The Super section on Plans shows on Mine only. Its figures are the private setting `super` on the owner's own side: `fy`, `cap`, `balance`, `balanceAt`, `gross`, `deductions`, `employer`, `carry` ([financial year end, unused amount]), `planned`, `ret`, `years`, `source`, `todo`. Never save it as `joint`. Link: `#super`.
+The Super section on Long Term shows on Mine only. Its figures are the private setting `super` on the owner's own side: `fy`, `cap`, `balance`, `balanceAt`, `gross`, `deductions`, `employer`, `carry` ([financial year end, unused amount]), `planned`, `ret`, `years`, `source`, `todo`. Never save it as `joint`. Link: `#super`.
 
 ## Release and roll back
 - Pushing to `main` publishes on GitHub Pages within a few minutes. Work on a branch and open a pull request.

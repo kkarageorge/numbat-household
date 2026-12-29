@@ -10,7 +10,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   r.writeHead(200, {"content-type": types[path.extname(f)] || "text/plain"}); fs.createReadStream(f).pipe(r); }).listen(8765);
 (async () => {
   const b = await chromium.launch(); const errors = []; let fails = 0; const jobs = [];   // each job has its own browser context, so they run side by side
-  const views = ["overview", "budget", "budget?line=4", "spending?line=7", "transactions", "plans", "mortgage", "longterm", "super", "transfers", "accounts", "accounts?g=day"];
+  const views = ["year", "year?p=year", "year?y=" + (new Date().getFullYear() + 1), "budget", "budget?line=4", "spending?line=7", "transactions", "longterm", "super", "transfers", "accounts", "accounts?g=day"];
   for (const [w, hgt] of [[384, 800], [720, 900], [1360, 900]]) for (const scheme of ["light", "dark"]) for (const who of ["kk", "b"]) {
     if (who === "b" && (scheme === "dark" || w === 720)) continue;
     jobs.push(async () => {
@@ -107,15 +107,21 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     await sd("Joint"); if (/My everyday|Secret/.test(await txt())) bad("PRIVACY on Joint"); await sd("Mine"); if (/Joint everyday/.test(await txt())) bad("joint account on Mine");
     await pg.setViewportSize({width: 384, height: 800}); await sd("All"); if (await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) > 1) bad("sideways scroll on a phone"); await pg.screenshot({path: `${out}/accounts-phone.png`, fullPage: true}); await pg.setViewportSize({width: 1360, height: 900});
     await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=b#accounts"); await pg.waitForSelector(".acct"); if (/My everyday|Secret/.test(await pg.innerText("body"))) bad("PRIVACY"); await pg.goto("about:blank"); console.log("accounts: balances, warnings, sides and privacy work"); }
-  { const bad = m => { fails++; console.log("GOALS:", m); }; await pg.goto("http://localhost:8765/?who=kk#overview"); await pg.waitForSelector("main .tiles");
-    const n = {}; for (const b of ["All", "Joint", "Mine"]){ await pg.locator("#sides button", {hasText: b}).first().click(); await pg.waitForTimeout(100); n[b] = await pg.locator(".goals tbody tr").count(); }
-    const txt = n.Mine ? await pg.innerText(".goals") : ""; if (n.All || n.Joint || n.Mine !== 3 || !/ left/.test(txt) || !/times?, \$/.test(txt) || !/Starts/.test(txt)) bad(JSON.stringify(n) + txt); else console.log("goals: on Mine only");
-    await pg.screenshot({path: `${out}/goals.png`}); await pg.setViewportSize({width: 384, height: 800}); await pg.waitForTimeout(150); await pg.locator(".goals").screenshot({path: `${out}/goals-phone.png`});
-    if (await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) > 1) bad("sideways scroll on a phone");
-    await pg.goto("http://localhost:8765/?who=kk#plans"); await pg.waitForSelector(".sctab"); if (await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) > 1) bad("Plans: sideways scroll on a phone"); await pg.setViewportSize({width: 1360, height: 900});
-    for (const [b, want] of [["Joint", 0], ["All", 3], ["Mine", 3]]){ await pg.locator("#sides button", {hasText: b}).first().click(); await pg.waitForTimeout(100); const got = await pg.locator("#goals + .goals tbody tr").count(); if (got !== want) bad(`Plans on ${b}: ${got} goals`); }
-    await pg.screenshot({path: `${out}/goals-plans.png`}); if (await pg.locator("nav.tabs a[href='#transactions']").count()) bad("Transactions tab still there");
-    await pg.setViewportSize({width: 1360, height: 900}); await pg.locator("#sides button", {hasText: "All"}).first().click(); }
+  { const bad = m => { fails++; console.log("YEAR:", m); }, wait = () => pg.waitForTimeout(120), sd = async b => { await pg.locator("#sides button", {hasText: b}).first().click(); await wait(); }, seg = async t => { await pg.locator(".ypick .sides button", {hasText: t}).click(); await wait(); };
+    await pg.goto("http://localhost:8765/?who=kk#overview"); await pg.waitForSelector("#yearsum");   // the old address still opens it
+    const n = {}; for (const b of ["All", "Joint", "Mine"]){ await sd(b); n[b] = await pg.locator(".goals tbody tr").count(); }
+    const txt = await pg.innerText(".goals"); if (n.All !== 3 || n.Joint || n.Mine !== 3 || !/ left/.test(txt) || !/times?, \$/.test(txt) || !/Starts/.test(txt)) bad("goals " + JSON.stringify(n) + txt);
+    for (const b of ["All", "Joint", "Mine"]) for (const t of ["Year to Date", "Full Year"]){ await sd(b); await seg(t);   // the sum across the top adds up, and so do the categories
+      const v = await pg.evaluate(() => { const m = e => +e.childNodes[1].data.replace(/[$,]/g, ""), f = [...document.querySelectorAll(".sum > div")].map(m), tot = [...document.querySelectorAll(".yt .tot td")][1].textContent; return {gap: f[0] - f.slice(1, -1).reduce((a, b) => a + b, 0) - f[f.length - 1], n: f.length, tot: +tot.replace(/[$,]/g, "") - f[1]}; });
+      if (Math.abs(v.gap) > 2 || v.tot || v.n < 3) bad(`${b} ${t}: ` + JSON.stringify(v)); }
+    await sd("All"); await seg("Year to Date"); const f0 = pg.locator(".yt .foldrow"); if (await pg.locator(".yt tr.hd").count()) bad("a heading before anything is open"); await f0.first().click(); await wait();
+    if (!(await pg.locator(".yt tr.leaf a").count()) || await pg.locator(".yt tr.hd").count() < 2) bad("an open category must make its level headings, with linked accounts below");
+    await pg.locator(".yt tr.leaf a").first().click(); await pg.waitForSelector(".detail"); await pg.click("#back"); await pg.waitForSelector(".yt tr.leaf"); await f0.first().click(); await wait();
+    const box = await pg.locator(".ygrid svg").first().boundingBox(); await pg.mouse.click(box.x + box.width * 0.12, box.y + box.height * 0.5); await wait(); if (!/January/.test(await pg.locator(".ygrid h2").first().textContent()) || !/p=\d{4}-01/.test(pg.url())) bad("a click on a bar should pick its month");
+    await pg.goto("http://localhost:8765/?who=kk#year"); await wait(); await pg.click("[aria-label='Year after']"); await wait(); if (await pg.locator(".yt th").count() !== 2 || !/Forecast/.test(await pg.innerText(".yt thead"))) bad("next year should show the forecast only");
+    await pg.goto("http://localhost:8765/?who=kk#year"); await wait(); if (!/ runs short |hasn't been paid/.test(await pg.locator("#todo").count() ? await pg.innerText("#todo") : " runs short ")) bad("to do"); await pg.screenshot({path: `${out}/year.png`, fullPage: true});
+    await pg.setViewportSize({width: 384, height: 800}); await wait(); await pg.screenshot({path: `${out}/year-phone.png`, fullPage: true}); if (await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) > 1) bad("sideways scroll on a phone"); await pg.setViewportSize({width: 1360, height: 900});
+    if (await pg.locator("nav.tabs a").count() !== 5) bad("tabs"); await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=b#year"); await pg.waitForSelector("#yearsum"); if (await pg.locator(".goals").count() || /Hobby|hobby/.test(await pg.innerText("body"))) bad("PRIVACY"); console.log("this year: sums, spans, levels, goals and privacy work"); }
   { const bad = m => { fails++; console.log("SUPER:", m); }; await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#super"); await pg.waitForSelector(".sctab");
     for (const [b, want] of [["Joint", 0], ["All", 0], ["Mine", 1]]){ await pg.locator("#sides button", {hasText: b}).first().click(); await pg.waitForTimeout(100); const got = await pg.locator("#super").count(); if (got !== want) bad(`on ${b}: ${got}`); }
     const T = n => pg.locator("#super + div .tile .val").nth(n).textContent(); if (await T(1) !== "$22,000" || await T(2) !== "$8,000") bad("room " + await T(1) + ", lost " + await T(2));
@@ -125,30 +131,26 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     await pg.click("#super + div button:has-text('Use the room that ends')"); await pg.waitForTimeout(200); await pg.locator("#super").scrollIntoViewIfNeeded(); await pg.screenshot({path: `${out}/super.png`, fullPage: true});
     await pg.setViewportSize({width: 384, height: 800}); await pg.waitForTimeout(150); if (await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) > 1) bad("sideways scroll on a phone"); await pg.locator("#super + div").screenshot({path: `${out}/super-phone.png`}); await pg.setViewportSize({width: 1360, height: 900});
     await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=b#super"); await pg.waitForSelector(".sctab"); if (await pg.locator("#super").count() || /111,000|made-up fund/.test(await pg.innerText("body"))) bad("PRIVACY: second person sees super");
-    await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#plans"); await pg.waitForSelector(".sctab"); await pg.locator("#sides button", {hasText: "All"}).first().click(); console.log("super: Mine only, room, cap warning and save work"); }
+    await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#longterm"); await pg.waitForSelector(".sctab"); await pg.locator("#sides button", {hasText: "All"}).first().click(); console.log("super: Mine only, room, cap warning and save work"); }
   { const bad = m => { fails++; console.log("CHOICES:", m); }; await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#longterm"); await pg.waitForSelector("#choices");
-    const gone = () => pg.locator(".lt .tile .val").first().textContent(), calls = () => pg.evaluate(() => window.__calls.length), g0 = await gone(), c0 = await calls();
-    if (!/home loan is gone in/.test(await pg.textContent(".headline"))) bad("no answer at the top"); if (await pg.locator("#keydates li.main").count() !== 1) bad("loan missing from the key dates");
-    if (await pg.locator("#loan + div .tile .val").nth(1).textContent() !== "$3,250") bad("latest weekly payment not used: " + await pg.locator("#loan + div .tile .val").nth(1).textContent());
+    const gone = () => pg.locator("#loan h2").textContent(), calls = () => pg.evaluate(() => window.__calls.length), g0 = await gone(), c0 = await calls();
+    if (!/^The Home Loan Is Gone in \w+ \d{4}, .* Than at Today's Repayments$/.test(await gone())) bad("no answer in the title: " + await gone()); if (await pg.locator("#keydates li.main").count() !== 1) bad("loan missing from the key dates");
+    if (!/\$3,250$/.test(await pg.locator("#loan .figs > div").nth(1).textContent())) bad("latest weekly payment not used");
     const car = pg.locator("#choices tr:has-text('Replacing the car') .switch"); await car.click(); await pg.waitForTimeout(100);
     if (await gone() === g0 || !(await pg.locator("#trying").count()) || /Car replaced/.test(await pg.textContent("#keydates"))) bad("switching the car off changed nothing");
     await pg.locator("#choices").screenshot({path: `${out}/choices.png`}); await pg.screenshot({path: `${out}/choices-page.png`, fullPage: true});
     await pg.click("#trying button"); await pg.waitForTimeout(100); if (await gone() !== g0 || await pg.locator("#trying").count()) bad("did not go back to the plan"); if (await calls() !== c0) bad("trying something out saved something");
     await pg.setViewportSize({width: 384, height: 800}); await pg.waitForTimeout(150); if (await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) > 1) bad("sideways scroll on a phone"); await pg.locator("#choices").screenshot({path: `${out}/choices-phone.png`}); await pg.locator("#keydates").screenshot({path: `${out}/dates-phone.png`}); await pg.setViewportSize({width: 1360, height: 900});
-    await pg.goto("http://localhost:8765/?who=kk#overview"); await pg.waitForSelector(".headline"); await pg.locator("#sides button", {hasText: "Mine"}).first().click(); await pg.waitForTimeout(100); if (/home loan/.test(await pg.textContent(".headline"))) bad("loan in Mine's answer"); await pg.locator("#sides button", {hasText: "All"}).first().click(); await pg.screenshot({path: `${out}/headline.png`});
     console.log("choices: effects, switches and key dates work, nothing saved"); }
-  await pg.goto("http://localhost:8765/?who=kk#subscriptions"); await pg.waitForSelector(".headline"); if (/Subscriptions|Cash Check|Monthly Transfers/.test(await pg.innerText("header"))) { fails++; console.log("TABS: an old tab name is still there"); }   // KK 30 Dec 2026: tab removed, an old link opens Overview
-  await pg.goto("http://localhost:8765/?who=kk#plans"); await pg.waitForSelector(".sctab");
-  { const jsw = pg.locator("#oneoffs + div .switch").first();
-    if (!(await jsw.isDisabled())) { fails++; console.log("PLANS: joint switch should need Edit first"); }
-    await pg.click(".scacts button:has-text('Edit')");
-    const before = await pg.locator("#oneoffs + div .tiles .tile .val").nth(2).textContent(); await pg.locator("#oneoffs + div .switch").first().click(); await pg.waitForTimeout(200);
-    const after = await pg.locator("#oneoffs + div .tiles .tile .val").nth(2).textContent(); console.log("plans switched on, before/after:", before, "->", after);
-    const ex = pg.locator("#loan + div input.money").first(); await ex.fill("500"); await pg.keyboard.press("Tab"); await pg.waitForTimeout(200);
-    console.log("mortgage what-if:", (await pg.textContent("#loan + div .card p")).slice(0, 160));
+  await pg.goto("http://localhost:8765/?who=kk#subscriptions"); await pg.waitForSelector("#yearsum"); if (/Subscriptions|Cash Check|Monthly Transfers|Overview|Plans/.test(await pg.innerText("header"))) { fails++; console.log("TABS: an old tab name is still there"); }   // KK 30 Dec 2026: tab removed, an old link opens This Year
+  await pg.goto("http://localhost:8765/?who=kk#plans"); await pg.waitForSelector(".sctab");   // the old address
+  { const rng = n => pg.locator(`.rail input[type=range][aria-label^="${n}"]`), put = async (n, v) => { await rng(n).evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event("change")); }, v); await pg.waitForTimeout(150); }, title = () => pg.textContent("#loan h2");
+    if (!(await rng("Extra a month").isDisabled())) { fails++; console.log("LONG TERM: the choices should need Edit first"); }
+    await pg.click(".scacts button:has-text('Edit')"); const t0 = await title(); await put("Extra a month", 1500); const t1 = await title(); await put("Interest rate", 5); const t2 = await title();
+    if (t0 === t1 || t1 === t2) { fails++; console.log("LONG TERM: a choice did not change the answer", t0, t1, t2); }
     await pg.click(".scacts button:has-text('Save')"); await pg.waitForTimeout(300);
-    const saved = await pg.evaluate(() => window.__calls.filter(c => c[0] === "hh_setting_save" || c[0] === "hh_plan_save").map(c => c[0]));
-    if (!saved.includes("hh_setting_save")) { fails++; console.log("PLANS: Base Case save did not store the extra repayment", JSON.stringify(saved)); }
+    const saved = await pg.evaluate(() => Object.fromEntries(window.__calls.filter(c => c[0] === "hh_setting_save").map(c => [c[1].p.key, c[1].p.value])));
+    if (!saved.mortgage || saved.mortgage.rate !== 5 || !saved.longterm || saved.longterm.top !== 1500 || "rate" in saved.longterm) { fails++; console.log("LONG TERM: rate and extra not saved where they belong", JSON.stringify(saved)); }
     await pg.click(".scacts button:has-text('Duplicate')"); await pg.waitForSelector(".scacts input");
     await pg.fill(".scacts input", "Pay off by 2035"); await pg.click(".scacts button:has-text('Save')"); await pg.waitForSelector(".sctab:has-text('Pay off by 2035')");
     console.log("scenario tabs:", (await pg.locator(".sctab").allTextContents()).join(" | "));
@@ -262,7 +264,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
       const g = await pg.evaluate(() => { const r = document.querySelector("#refresh").getBoundingClientRect(), s = document.querySelector("#sides").getBoundingClientRect(); return {right: r.right <= innerWidth, side: document.documentElement.scrollWidth - innerWidth, row: Math.abs((r.top + r.bottom) - (s.top + s.bottom)) < 12}; });
       if (!g.right || g.side > 1 || !g.row) bad(`layout at ${w}: ${JSON.stringify(g)}`); await pg.screenshot({path: `${out}/refresh-${w}.png`, clip: {x: 0, y: 0, width: w, height: 200}}); }
     console.log("refresh: loads once, keeps its place, fits the bar"); }
-  await pg.goto("http://localhost:8765/?test=1&who=kk#overview"); await pg.waitForSelector(".tiles");
+  await pg.goto("http://localhost:8765/?test=1&who=kk#overview"); await pg.waitForSelector("#yearsum");
   if (!(await pg.isVisible("#testflag"))) { fails++; console.log("TEST MODE: no label"); }
   await ctx.close();
   });

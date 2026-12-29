@@ -191,6 +191,38 @@ function build(D, side, opts = {}){
           groups: [...groups.values()].filter(g => g.now || g.last).sort((a, b) => b.now - a.now), upcoming, unsorted, accts};
 }
 
+/* One calendar year, January to December, for the This Year page (KK 30 Dec 2026). For each budget account and month: act = paid, fc = the forecast as set,
+   now = the part of it that should have happened by today, exp = paid so far, and the forecast for what is left. An account that is much the same every month
+   counts by the day in the current month; any other counts once something has been paid, so a bill that isn't due yet doesn't look like a saving.
+   Transfers are kept apart. hasForecast is false when the year has months without one, so there is nothing fair to compare with. */
+function yearView(D, side, year){
+  const today = String(D.today).slice(0, 10), cur = ym(today), y = +(year || cur.slice(0, 4)), months = Array.from({length: 12}, (_, i) => `${y}-${String(i + 1).padStart(2, "0")}`);
+  const W = {...windowMonths(today), months}, X = index(D), owners = sideOwners(side, (D.me || {}).side), all = (D.lines || []).filter(l => owners.includes(l.owner) && l.inCash), here = new Set(all.map(l => l.id));
+  const passed = +today.slice(8, 10) / dim(cur), lines = [];
+  for (const l of all){
+    if (l.transfer && l.twin != null && here.has(l.twin)) continue;   // both halves in view: they cancel
+    const rows = lineMonths(l, X, W), fc = rows.map(r => r.kind && r.kind !== "off" ? r.budget : 0), least = Math.min(...fc), steady = l.dir === "out" && !l.transfer && least > 0 && Math.max(...fc) <= least * 1.5;
+    const act = rows.map(r => r.m > cur ? 0 : r.actual), now = rows.map((r, i) => r.m < cur ? fc[i] : r.m > cur ? 0 : steady ? fc[i] * passed : act[i] ? fc[i] : 0);
+    if (act.some(Boolean) || fc.some(Boolean)) lines.push({id: l.id, name: l.name, code: l.code, owner: l.owner, dir: l.dir, grp: l.grp, moved: !!l.transfer && !l.counts, steady, act, fc, now, exp: rows.map(r => r.outlook)});
+  }
+  const spend = lines.filter(l => l.dir === "out" && !l.moved), hasForecast = months.every((_, i) => spend.some(l => l.fc[i] > 0));
+  return {year: y, cur, months, at: months.indexOf(cur), lines, hasForecast, years: yearsShown(D, cur)};
+}
+/* The years worth opening: from the first with more than one month of payments, to the last with a forecast for all twelve. */
+function yearsShown(D, cur){
+  const paid = new Set((D.actuals || []).map(a => ym(a[1]))), plan = new Set((D.budget || []).filter(b => b[3] !== "off").map(b => ym(b[1]))), y0 = +cur.slice(0, 4), n = (s, y) => [...s].filter(m => +m.slice(0, 4) === y).length, out = [y0];
+  for (let y = y0 - 1; n(paid, y) > 1; y--) out.unshift(y);
+  for (let y = y0 + 1; n(plan, y) === 12; y++) out.push(y);
+  return out;
+}
+/* Add up a year for a stretch of it: "ytd", "year" or one month. actual against forecast, plus where it should end up. */
+function yearSum(Y, lines, span){
+  const done = Y.at < 0 ? (Y.months[0] < Y.cur ? 12 : 0) : Y.at + 1, one = Y.months.indexOf(span), add = (k, a, z) => lines.reduce((s, l) => { for (let i = a; i < z; i++) s += l[k][i]; return s; }, 0);
+  if (span === "year") return {actual: add("exp", 0, 12), forecast: add("fc", 0, 12), end: add("exp", 0, 12)};
+  if (one >= 0) return {actual: one < done ? add("act", one, one + 1) : add("exp", one, one + 1), forecast: one === Y.at ? add("now", one, one + 1) : add("fc", one, one + 1), end: add("exp", one, one + 1)};
+  return {actual: add("act", 0, done), forecast: add("now", 0, done), end: add("exp", 0, 12)};
+}
+
 /* The allowance steps from the workbook: money in, less tax set aside, joint costs, joint savings and school fees,
    and what is left is split in two. Pay is this month's; costs are a twelfth of the next 12 months, so a big bill in one month doesn't swing it (KK 27 Dec 2026). Which lines are pay and which are the allowances
    themselves comes from the "allowance" setting (payKeys, skipKeys), so no names live in this file. */
@@ -444,6 +476,6 @@ function nextPays(tree, timing, today){
     return {id: r.id, name: r.name, date: iso(on), total: root.total, groups: [...groups.values()].sort((a, b) => a.weekly - b.weekly || (a.dates[0] < b.dates[0] ? -1 : 1))}; }).sort((a, b) => a.date < b.date ? -1 : 1);
 }
 
-const api = {nextPays, dowCount, flow, periods, paysFor, accountsAhead, accountsTogether, moveRows, monthRows, monthLines, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
+const api = {yearView, yearSum, nextPays, dowCount, flow, periods, paysFor, accountsAhead, accountsTogether, moveRows, monthRows, monthLines, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);
