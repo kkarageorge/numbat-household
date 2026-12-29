@@ -621,19 +621,17 @@ function transfers(){
         h("tbody", null, rows.map(x => h("tr", {class: x.top ? "cur" : ""}, h("td", null, `${d2(x.from)} – ${d2(x.to)}`, x.paid ? null : h("div", {class: "how"}, "from the last bank balance")), h("td", {class: "num"}, x.weeks >= 5 ? h("b", null, String(x.weeks)) : String(x.weeks)), h("td", {class: "num"}, money(x.low)), h("td", {class: "num"}, x.top ? h("span", null, h("b", null, money(x.top)), h("div", {class: "how"}, "by " + d2(x.topOn))) : "—"))))),
       h("p", {class: "how"}, `Starts from the balance of ${money2(+acct.bal)} on ${dfmt(acct.balDate)}, from PocketSmith. Pay is taken as the ${H0.payDay}th, or the Friday before a weekend.`)));
   }
-  // What to move at the next pays, and beside it the weekly ones, which stay the same (KK 29 Dec 2026). What the bank takes by itself is a payment, so it is left out.
+  // What to move at the next pays. The weekly moves are on the chart, so they are not listed again (KK 29 Dec 2026). What the bank takes by itself is a payment, so it is left out.
   const onDay = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-AU", {weekday: "short", day: "numeric", month: "short", timeZone: "UTC"}).replace(",", "");
-  const next = C.nextPays(tree, plan.timing, D.today).map(p => ({...p, groups: p.groups.map(g => ({...g, rows: g.rows.filter(r => !r.auto && (side !== "mine" || r.mine))})).filter(g => g.rows.length)})).filter(p => p.groups.length);
-  // Three small matrices side by side, in the house Power BI style: one for each pay and one for the weekly moves (KK chose this layout 29 Dec 2026). Joint and Individual bands match the shaded areas of the chart.
+  const next = C.nextPays(tree, plan.timing, D.today).map(p => ({...p, groups: p.groups.map(g => ({...g, rows: g.weekly ? [] : g.rows.filter(r => !r.auto && (side !== "mine" || r.mine))})).filter(g => g.rows.length)})).filter(p => p.groups.length);
+  // Small matrices side by side, one for each pay, in the house Power BI style. Joint and Individual bands match the shaded areas of the chart.
   const zoneOf = new Map(); tops.forEach(function mark(n, z){ zoneOf.set(n.name, typeof z === "string" ? z : n.zone); n.kids.forEach(k => mark(k, zoneOf.get(n.name))); });
-  const dayOf = g => g.times ? `${DAYS[new Date(g.dates[0] + "T00:00:00Z").getUTCDay()].slice(0, 3)}, ${g.times} times` : DAYS[g.day].slice(0, 3);
-  const matrix = (name, when, rows, weekly) => { if (!rows.length) return null; rows.sort((a, b) => a.to.localeCompare(b.to, "en", {numeric: true}));
-    const line = r => h("tr", null, h("th", {scope: "row"}, r.to, r.from ? h("span", null, "from " + r.from) : null), weekly ? h("td", null, r.day) : null, h("td", {class: "num"}, money(r.amt)));
-    return h("section", null, h("div", {class: "mxt"}, h("h3", null, name), h("span", null, when)), h("table", {class: "mx"}, h("thead", null, h("tr", null, h("th", {scope: "col"}, "Transfer To"), weekly ? h("th", {scope: "col"}, "Day") : null, h("th", {scope: "col", class: "num"}, "Amount"))),
-      zones.length ? zones.map((z, i) => { const own = rows.filter(r => zoneOf.get(r.to) === z); return own.length ? h("tbody", null, h("tr", {class: "band b" + i}, h("th", {colspan: weekly ? 3 : 2, scope: "rowgroup"}, z)), own.map(line)) : null; }) : h("tbody", null, rows.map(line)))); };
+  const matrix = (name, when, rows) => { if (!rows.length) return null; rows.sort((a, b) => a.to.localeCompare(b.to, "en", {numeric: true}));
+    const line = r => h("tr", null, h("th", {scope: "row"}, r.to, r.from ? h("span", null, "from " + r.from) : null), h("td", {class: "num"}, money(r.amt)));
+    return h("section", null, h("div", {class: "mxt"}, h("h3", null, name), h("span", null, when)), h("table", {class: "mx"}, h("thead", null, h("tr", null, h("th", {scope: "col"}, "Transfer To"), h("th", {scope: "col", class: "num"}, "Amount"))),
+      zones.length ? zones.map((z, i) => { const own = rows.filter(r => zoneOf.get(r.to) === z); return own.length ? h("tbody", null, h("tr", {class: "band b" + i}, h("th", {colspan: 2, scope: "rowgroup"}, z)), own.map(line)) : null; }) : h("tbody", null, rows.map(line)))); };
   if (next.length) box.append(h("div", {class: "card"}, h("h2", null, "Transfers to Make"), h("div", {class: "mxs"},
-    next.map(p => matrix(p.name, `Est. ${onDay(p.date)}`, p.groups.filter(g => !g.weekly).flatMap(g => g.rows))),
-    matrix("Every Week", "Fixed", next.flatMap(p => p.groups.filter(g => g.weekly).flatMap(g => g.rows.map(r => ({...r, day: dayOf(g)})))), true))));
+    next.map(p => matrix(p.name, `Est. ${onDay(p.date)}`, p.groups.flatMap(g => g.rows))))));
   return box;
 }
 
