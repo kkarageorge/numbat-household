@@ -236,11 +236,14 @@ td.payee.sub{min-width:120px}
 .ob.end{background:var(--cell);border-style:dashed;box-shadow:none}
 .tip.wide{max-width:min(320px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:hidden;padding:12px 14px;line-height:1.45;border:1px solid var(--line)}
 .tip.wide:has(ul.tcols){width:min(480px,calc(100vw - 16px));max-width:none}
+.tip.pin{position:absolute;pointer-events:auto;overflow-y:auto;border-color:var(--accent)}
+.tip .tpx{position:sticky;float:right;top:0;margin:-6px -8px 0 4px;width:32px;height:32px;border:0;background:none;color:var(--muted);font-size:20px;line-height:1;cursor:pointer}
+@media (max-width:760px){.tip .tpx{width:40px;height:40px;margin:-10px -12px 0 4px}}
 .tip .tpn{font-size:16px;font-weight:700}.tip .tpd{color:var(--muted);margin-top:2px}
 .tip .tph{color:var(--muted);font-size:12px;border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
 .tip ul{margin:2px 0 0;padding-left:18px;font-size:14px}.tip ul.tcols{columns:2;column-gap:28px}.tip li{break-inside:avoid;margin-top:3px}.tip li span{color:var(--muted);font-size:12px}
 .org .wkp{padding:1px 6px;font-size:11.5px}
-.org .ob.has{cursor:help}
+.org .ob.has{cursor:pointer}
 .org .ob.has:hover,.org .ob.has:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .wkp{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:10px;background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:700;white-space:nowrap}
 .legend2{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted);margin-top:16px}
