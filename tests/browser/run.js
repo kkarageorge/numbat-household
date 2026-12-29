@@ -111,7 +111,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     console.log("mortgage what-if:", (await pg.textContent("#loan + div .card p")).slice(0, 160));
     await pg.click(".scacts button:has-text('Save')"); await pg.waitForTimeout(300);
     const saved = await pg.evaluate(() => window.__calls.filter(c => c[0] === "hh_setting_save" || c[0] === "hh_plan_save").map(c => c[0]));
-    if (!saved.includes("hh_setting_save")) { fails++; console.log("PLANS: Base case save did not store the extra repayment", JSON.stringify(saved)); }
+    if (!saved.includes("hh_setting_save")) { fails++; console.log("PLANS: Base Case save did not store the extra repayment", JSON.stringify(saved)); }
     await pg.click(".scacts button:has-text('Duplicate')"); await pg.waitForSelector(".scacts input");
     await pg.fill(".scacts input", "Pay off by 2035"); await pg.click(".scacts button:has-text('Save')"); await pg.waitForSelector(".sctab:has-text('Pay off by 2035')");
     console.log("scenario tabs:", (await pg.locator(".sctab").allTextContents()).join(" | "));
@@ -142,7 +142,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     if (!(await pg.locator(".detail input.money").count())) bad("a share of pay has no budget to fill in");
     if (await pg.locator(".detail .register button:has-text('Change')").count()) bad("a worked-out row can be changed");
     { const mine = await pg.evaluate(() => { const a = [...document.querySelectorAll(".list > *")], i = a.findIndex(e => e.classList.contains("own-h") && /Mine/.test(e.textContent)); return a.slice(i).map(e => e.textContent); });
-      if (!mine.some(t => /Cash inflows\$6,000/.test(t)) || !/\$4,200/.test(mine[0])) bad("Mine should count the share of pay " + JSON.stringify(mine.slice(0, 6))); }
+      if (!mine.some(t => /Cash Inflows\$6,000/.test(t)) || !/\$4,200/.test(mine[0])) bad("Mine should count the share of pay " + JSON.stringify(mine.slice(0, 6))); }
     await pg.goto("http://localhost:8765/?who=kk#transactions?q=passed on"); await pg.waitForSelector("main .filters"); if (await pg.locator("main table tbody tr").count()) bad("a worked-out row is listed as a bank transaction");
     await pg.goto("http://localhost:8765/?who=kk#transactions?q=j120"); await pg.waitForSelector("main table tbody tr");
     if (!/^[1-9]/.test(await pg.evaluate(() => [...document.querySelectorAll("main p")].map(p => p.textContent).find(t => /transactions? ·/.test(t)) || ""))) bad("searching a line ID finds nothing");

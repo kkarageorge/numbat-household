@@ -113,24 +113,24 @@ function overview(){
   f.append(asOf(), headline());
   const low = B.low, tm = B.thisMonth, pct = tm.forecast ? Math.round(tm.spent / tm.forecast * 100) : 0;
   f.append(h("div", {class: "tiles"},
-    tile("Cash now", money(B.cashNow), `Everyday accounts and cards, ${dfmt(maxBalDate())}`),
-    tile("Lowest point ahead", money(low.amount), `${C.mLabel(low.m)}${low.amount < 0 ? " · below zero" : ""}`, low.amount < 0),
-    tile("This month so far", money(tm.spent), `of ${money(tm.forecast)} forecast (${pct}%)`),
-    tile("Saved this year", money(B.saved.fy), `Cash inflows less cash outflows, after transfers, since 1 July · last year ${money(B.saved.ly)}`, B.saved.fy < 0)));
+    tile("Cash Now", money(B.cashNow), `Everyday accounts and cards, ${dfmt(maxBalDate())}`),
+    tile("Lowest Point Ahead", money(low.amount), `${C.mLabel(low.m)}${low.amount < 0 ? " · below zero" : ""}`, low.amount < 0),
+    tile("This Month So Far", money(tm.spent), `of ${money(tm.forecast)} forecast (${pct}%)`),
+    tile("Saved This Year", money(B.saved.fy), `Cash Inflows less cash outflows, after transfers, since 1 July · last year ${money(B.saved.ly)}`, B.saved.fy < 0)));
   const goals = side === "mine" ? C.goals(D, setting("goals").list, D.me.side) : [];
   if (goals.length) f.append(goalsCard(goals));
-  f.append(h("div", {class: "card chart"}, h("h2", null, "Cash balance, month by month"), balanceChart(), h("div", {class: "legend"},
+  f.append(h("div", {class: "card chart"}, h("h2", null, "Cash Balance, Month by Month"), balanceChart(), h("div", {class: "legend"},
     h("span", null, h("i", {style: "background:var(--bal)"}), "Actual"), h("span", null, h("i", {style: "background:var(--bal);opacity:.55"}), "Forecast"),
     h("span", null, h("i", {style: "background:var(--warn)"}), "Lowest point"))));
-  f.append(h("div", {class: "grid2"}, h("div", {class: "card"}, h("h2", null, "Spending by group, this year vs last year"), groupsTable()),
-                                     h("div", {class: "card"}, h("h2", null, "Bills due in the next 30 days"), upcomingTable())));
+  f.append(h("div", {class: "grid2"}, h("div", {class: "card"}, h("h2", null, "Spending by Group, This Year vs Last Year"), groupsTable()),
+                                     h("div", {class: "card"}, h("h2", null, "Bills Due in the Next 30 Days"), upcomingTable())));
   return f;
 }
 /* Goals to spend nothing on something: clear days in a row, times since it began, and the year before to compare. */
 function goalsCard(list, titled){
   const times = x => x.n ? `${x.n} time${x.n === 1 ? "" : "s"}, ${money(x.spent)}` : "None";
   return h("div", {class: "card goals"}, titled ? null : h("h2", null, "Goals"), h("div", {class: "tbl-scroll"}, h("table", null,
-    h("thead", null, h("tr", null, h("th", null, "Goal"), h("th", null, "Clear days or money left"), h("th", null, "Since it began"), h("th", {class: "hide-sm"}, "Year before"))),
+    h("thead", null, h("tr", null, h("th", null, "Goal"), h("th", null, "Clear Days or Money Left"), h("th", null, "Since It Began"), h("th", {class: "hide-sm"}, "Year Before"))),
     h("tbody", null, list.map(g => h("tr", null,
       h("td", null, h("strong", null, g.name), h("div", {class: "muted", style: "font-size:13px"}, g.last ? `Last one ${dfmt(g.last)}` : "None so far"), g.note ? h("div", {class: "muted", style: "font-size:13px;max-width:46ch"}, g.note) : null),
       h("td", null, !g.started ? `Starts ${dfmt(g.from)}` : g.limit ? h("span", {class: g.since.spent > g.limit ? "neg" : ""}, g.since.spent > g.limit ? `${money(g.since.spent - g.limit)} over` : `${money(g.limit - g.since.spent)} left`) : `${g.streak} day${g.streak === 1 ? "" : "s"}`),
@@ -188,7 +188,7 @@ function hover(g, idx, X, Y, label, W){
 function groupsTable(){
   if (!B.groups.length) return h("p", {class: "muted"}, "No spending yet this year.");
   const max = Math.max(...B.groups.map(g => Math.max(g.now, g.last)), 1);
-  const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "Group"), h("th", {class: "num"}, "This year"), h("th", {class: "num"}, "Same months last year"), h("th", {class: "hide-sm"}, ""))));
+  const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "Group"), h("th", {class: "num"}, "This Year"), h("th", {class: "num"}, "Same Months Last Year"), h("th", {class: "hide-sm"}, ""))));
   const tb = h("tbody");
   for (const g of B.groups){
     const d = g.now - g.last;
@@ -266,7 +266,7 @@ function budget(){
     if (!oOpen) continue;
     for (const dir of ["in", "out"]){
       const ds = ol.filter(l => l.dir === dir && !moved(l)); if (!ds.length) continue;
-      list.append(h("div", {class: "dir"}, h("span", null, dir === "in" ? "Cash inflows" : "Cash outflows"), h("span", {class: "num"}, money(total(ds)))));
+      list.append(h("div", {class: "dir"}, h("span", null, dir === "in" ? "Cash Inflows" : "Cash Outflows"), h("span", {class: "num"}, money(total(ds)))));
       const want = setting(o === "joint" ? "orderjoint" : "ordermine")[dir] || [], at = g => { const i = want.indexOf(g); return i < 0 ? want.length : i; };   // a saved order of categories first, the rest A to Z (KK 27 Dec 2026)
       const groups = [...new Set(ds.map(l => l.grp))].sort((x, y) => at(x) - at(y) || x.localeCompare(y)), only = groups.length === 1;   // a lone category needs no heading
       for (const g of groups){
@@ -299,7 +299,7 @@ function addLine(){
   const name = h("input", {type: "text", placeholder: "Name", "aria-label": "Name"});
   const grp = h("input", {type: "text", placeholder: "Group", list: "grp-list2", "aria-label": "Group"});
   const dl = h("datalist", {id: "grp-list2"}, ...[...new Set(D.lines.map(x => x.grp))].sort().map(g => h("option", {value: g})));
-  const dir = h("select", {"aria-label": "Cash inflow or outflow"}, h("option", {value: "out"}, "Cash outflows"), h("option", {value: "in"}, "Cash inflows"));
+  const dir = h("select", {"aria-label": "Cash inflow or outflow"}, h("option", {value: "out"}, "Cash Outflows"), h("option", {value: "in"}, "Cash Inflows"));
   const own = h("select", {"aria-label": "Whose"}, h("option", {value: "joint"}, "Joint"), hasMine() ? h("option", {value: D.me.side, selected: side === "mine"}, "Mine") : null);
   const ok = h("button", {class: "btn primary", onclick: async () => { if (!name.value.trim() || !grp.value.trim()) return;
     await change("lineSave", {owner: own.value, dir: dir.value, grp: grp.value.trim(), name: name.value.trim(), essential: false}); }}, "Add");
@@ -312,15 +312,15 @@ function transferDetail(l){
   c.append(h("button", {class: "btn quiet back", onclick: () => go("budget")}, "‹ Back"),
     h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name),
     h("div", {class: "muted", style: "font-size:13px"}, `Transfer ${l.dir === "in" ? "in" : "out"} · ${ownerLabel(l.owner)} · no forecast`),
-    h("div", {class: "tiles", style: "grid-template-columns:1fr"}, tile("Last 12 months", money(C.register(D, l).total), l.dir === "in" ? "moved in" : "moved out")), checkBoxes(l),
+    h("div", {class: "tiles", style: "grid-template-columns:1fr"}, tile("Last 12 Months", money(C.register(D, l).total), l.dir === "in" ? "moved in" : "moved out")), checkBoxes(l),
     h("p", {class: "muted xfernote"}, "Money moving between accounts, so it isn't income or spending and no Budget total counts it.",
       tw ? h("span", null, " The other half is ", h("b", null, lname(tw)), ` on ${ownerLabel(tw.owner)}.`) : null,
       next && next.forecast ? ` The cash balance chart on Overview assumes about ${money(next.forecast)} a month keeps moving.` : null));
   const tb = h("tbody");
   for (const r of l.rows.filter(r => r.m <= B.W.cur).reverse()) tb.append(h("tr", null, h("td", null, C.mLabel(r.m)), h("td", {class: "num"}, r.n ? money(r.actual) : "—"), h("td", {class: "num"}, r.lastYear ? money(r.lastYear) : "—")));
-  c.append(h("table", null, h("thead", null, h("tr", null, h("th", null, "Month"), h("th", {class: "num"}, "Moved"), h("th", {class: "num"}, "Year before"))), tb));
+  c.append(h("table", null, h("thead", null, h("tr", null, h("th", null, "Month"), h("th", {class: "num"}, "Moved"), h("th", {class: "num"}, "Year Before"))), tb));
   if ((setting("allowance").showOn || []).includes(l.key)) c.append(allowanceBox());
-  c.append(historyBox(l), h("details", null, h("summary", null, "Change this line"), lineEdit(l)), registerBox(l));
+  c.append(historyBox(l), h("details", null, h("summary", null, "Change This Line"), lineEdit(l)), registerBox(l));
   return c;
 }
 function lineDetail(l){
@@ -328,17 +328,17 @@ function lineDetail(l){
   const c = h("div", {class: "card"}), was = C.register(D, l).total, diff = Math.round(l.next12 - was);
   c.append(h("button", {class: "btn quiet back", onclick: () => go("budget")}, "‹ Back"),
     h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name),
-    h("div", {class: "muted", style: "font-size:13px"}, `${l.dir === "in" ? "Cash inflow" : "Cash outflow"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`),
+    h("div", {class: "muted", style: "font-size:13px"}, `${l.dir === "in" ? "Cash Inflow" : "Cash Outflow"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`),
     h("div", {class: "tiles three"},
-      tile("Next 12 months", money(l.next12), `forecast, ${C.mLabel(C.addM(B.W.cur, 1))} – ${C.mLabel(C.addM(B.W.cur, 12))}`),
-      tile("Last 12 months", money(was), l.dir === "in" ? "came in" : "actually spent"),
+      tile("Next 12 Months", money(l.next12), `forecast, ${C.mLabel(C.addM(B.W.cur, 1))} – ${C.mLabel(C.addM(B.W.cur, 12))}`),
+      tile("Last 12 Months", money(was), l.dir === "in" ? "came in" : "actually spent"),
       tile("Difference", diff ? money(Math.abs(diff)) : "None", diff ? `forecast is ${diff > 0 ? "higher" : "lower"} than last year` : "forecast matches last year")),
     checkBoxes(l));
   // Months on the left and the reasons beside them, so the width is used; on a narrow screen the reason sits straight under the months (red team, KK 29 Dec 2026)
   const n = C.register(D, l).rows.length, jump = n ? h("button", {type: "button", class: "btn quiet", onclick: () => c.querySelector(".register").scrollIntoView({block: "start"})}, `See ${n === 1 ? "the transaction" : `the ${n} transactions`} ↓`) : null;
-  c.append(h("div", {class: "two"}, h("div", null, h("h3", null, "Month by month"), monthTable(l), bulkSet(l)),
-    h("div", null, h("h3", null, "Why this forecast"), rte(l.rat || "", v => { if ((v || "") !== (l.rat || "")) change("save", {line: l.id, months: [], rat: v}); }),
-      (setting("allowance").showOn || []).includes(l.key) ? allowanceBox() : null, historyBox(l), h("details", null, h("summary", null, "Change this line"), lineEdit(l)), jump)));
+  c.append(h("div", {class: "two"}, h("div", null, h("h3", null, "Month by Month"), monthTable(l), bulkSet(l)),
+    h("div", null, h("h3", null, "Why This Forecast"), rte(l.rat || "", v => { if ((v || "") !== (l.rat || "")) change("save", {line: l.id, months: [], rat: v}); }),
+      (setting("allowance").showOn || []).includes(l.key) ? allowanceBox() : null, historyBox(l), h("details", null, h("summary", null, "Change This Line"), lineEdit(l)), jump)));
   c.append(registerBox(l));
   return c;
 }
@@ -367,7 +367,7 @@ let regSort = {k: "date", dir: -1};   // click a heading to sort, again to rever
 function registerBox(l){
   if (regLine !== l.id){ regLine = l.id; regLimit = 50; regOpen = null; }
   const R = C.register(D, l), n = R.rows.length, owners = C.sideOwners(side, D.me.side);
-  const box = h("div", {class: "register"}, h("h3", null, "Transaction register"),
+  const box = h("div", {class: "register"}, h("h3", null, "Transaction Register"),
     h("p", {class: "muted"}, n ? `${n} transaction${n === 1 ? "" : "s"} · ${money2(R.total)} ${l.dir === "in" ? "in" : "spent"} · since ${dfmt(R.from)}` : `Nothing has been sorted to this line since ${dfmt(R.from)}.`));
   if (!n) return box;
   const visLines = D.lines.filter(x => owners.includes(x.owner)).sort((a, b) => a.name.localeCompare(b.name));
@@ -411,8 +411,8 @@ function monthTable(l){
   }
   const ahead = l.rows.filter(r => r.m > cur);
   l.rows.filter(r => r.m === cur).forEach(addRow); ahead.forEach(addRow);
-  tb.append(h("tr", {class: "tot"}, h("td", null, "Next 12 months"), h("td", {class: "num"}, money(l.next12)), pastOpen ? h("td", null, "") : null, h("td", {class: "num"}, dash(sum(ahead, "lastYear")))));
-  return h("div", {class: "tbl-scroll"}, h("table", null, h("thead", null, h("tr", null, h("th", null, "Month"), h("th", {class: "num"}, "Forecast"), pastOpen ? h("th", {class: "num"}, "Actual") : null, h("th", {class: "num"}, "Year before"))), tb));
+  tb.append(h("tr", {class: "tot"}, h("td", null, "Next 12 Months"), h("td", {class: "num"}, money(l.next12)), pastOpen ? h("td", null, "") : null, h("td", {class: "num"}, dash(sum(ahead, "lastYear")))));
+  return h("div", {class: "tbl-scroll"}, h("table", null, h("thead", null, h("tr", null, h("th", null, "Month"), h("th", {class: "num"}, "Forecast"), pastOpen ? h("th", {class: "num"}, "Actual") : null, h("th", {class: "num"}, "Year Before"))), tb));
 }
 function moneyInput(v, onSave){
   const i = h("input", {class: "money", inputmode: "decimal", value: nf0.format(Math.round(v || 0)), "aria-label": "Amount"});
@@ -475,12 +475,12 @@ function bulkSet(l){
   const b = h("button", {class: "btn", onclick: () => { const v = parseMoney(amt.value); if (v == null || v < 0) return;
     const ms = months.filter(m => m >= from.value && m <= to.value);
     change("save", {line: l.id, months: ms.map(m => ({m: m + "-01", amount: v, kind: v === 0 ? "off" : kind.value}))}); }}, "Set");
-  return h("details", null, h("summary", null, "Set many months at once"), h("div", {class: "filters"}, "From", from, "to", to, amt, kind, b),
+  return h("details", null, h("summary", null, "Set Many Months at Once"), h("div", {class: "filters"}, "From", from, "to", to, amt, kind, b),
     h("p", {class: "how"}, "Pick Bill for a cost with a due month, so Numbat can flag it when it is late."));
 }
 function historyTable(hist){
   if (!hist.length) return h("p", {class: "muted"}, "Nothing yet.");
-  const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "When"), h("th", null, "Who"), h("th", null, "What"), h("th", {class: "num"}, "12-month total"))));
+  const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "When"), h("th", null, "Who"), h("th", null, "What"), h("th", {class: "num"}, "12-Month Total"))));
   const tb = h("tbody"); for (const x of hist.slice(0, 50)) tb.append(h("tr", null, h("td", null, when(x.at)), h("td", null, x.by), h("td", null, x.action), h("td", {class: "num"}, x.total == null ? "" : money(x.total))));
   t.append(tb); return h("div", {class: "tbl-scroll"}, t);
 }
@@ -522,7 +522,7 @@ function transfers(){
       n.gap ? h("div", {class: "how gap" + (n.gap < 0 ? " down" : "")}, n.gap > 0 ? `▲ ${money(n.gap)} stays in for longer months` : `▼ ${money(-n.gap)} more goes out than in`) : null),
     n.kids.length ? h("ul", null, n.kids.map(node)) : null);
   box.append(h("p", {class: "muted", style: "font-size:13px;margin:4px 0 12px"}, `${sideName()} · a plan for the months ahead, not a record of what moved`),
-    h("div", {class: "card"}, h("div", {class: "trhead"}, h("h2", {style: "margin:0"}, "Where a month's pay goes"), h("div", {class: "trmonth"}, move(-1), h("b", {"aria-live": "polite"}, mLong(trMonth)), move(1))),
+    h("div", {class: "card"}, h("div", {class: "trhead"}, h("h2", {style: "margin:0"}, "Where a Month's Pay Goes"), h("div", {class: "trmonth"}, move(-1), h("b", {"aria-live": "polite"}, mLong(trMonth)), move(1))),
       h("div", {class: "org"}, h("ul", null, h("li", null, h("div", {class: "ob root"}, h("div", {class: "on"}, mineRoot ? "My share of pay" : "Pay in"), h("div", {class: "oa"}, money(total)), mineRoot && mineRoot.when ? h("div", {class: "how"}, mineRoot.when) : null),
         h("ul", null, (mineRoot ? mineRoot.kids : roots).map(node))))),
       h("div", {class: "legend2"}, h("span", null, h("i", {class: "ob in"}), "Pay"), h("span", null, h("i", {class: "ob"}), "Bank account"), h("span", null, h("i", {class: "ob end"}), "Where it ends up"))));
@@ -531,11 +531,11 @@ function transfers(){
   if (acct && nIn && nOut && !mineRoot){
     const rows = C.holding({bal: +acct.bal, balDate: acct.balDate, payDay: H0.payDay, payIn: nIn.each, out: nOut.each, week: nOut.week, months: 13}).slice(0, 13), tops = rows.filter(x => x.top > 0), day = DAYS[nOut.week];
     const src = (pick(all, H0.from) || {}).name || "", d2 = x => dfmt(x);
-    box.append(h("div", {class: "card"}, h("h2", null, `When five ${day}s fall between pays`),
+    box.append(h("div", {class: "card"}, h("h2", null, `When Five ${day}s Fall Between Pays`),
       h("ul", {class: "rules"}, h("li", null, `${money(nOut.each)} leaves ${nIn.name} every ${day}. Four between pays leaves ${money(nIn.each - 4 * nOut.each)} behind; five needs ${money(5 * nOut.each - nIn.each)} more than one pay brings in.`),
         h("li", null, h("b", null, `The rule: `), `leave the four-${day} extra where it is, and move only the top-up below from ${src} the day before it is needed.`),
         h("li", null, tops.length ? h("span", null, h("b", null, `Next top-up: ${money(tops[0].top)} by ${d2(tops[0].topOn)}.`), ` ${money(tops.reduce((s, x) => s + x.top, 0))} in all up to ${d2(rows[rows.length - 1].to)}.`) : "No top-up is needed in the next year.")),
-      h("table", {class: "holdt"}, h("thead", null, h("tr", null, h("th", null, "Between pays"), h("th", {class: "num"}, day + "s"), h("th", {class: "num"}, "Lowest balance"), h("th", {class: "num"}, "Top-up"))),
+      h("table", {class: "holdt"}, h("thead", null, h("tr", null, h("th", null, "Between Pays"), h("th", {class: "num"}, day + "s"), h("th", {class: "num"}, "Lowest Balance"), h("th", {class: "num"}, "Top-Up"))),
         h("tbody", null, rows.map(x => h("tr", {class: x.top ? "cur" : ""}, h("td", null, `${d2(x.from)} – ${d2(x.to)}`, x.paid ? null : h("div", {class: "how"}, "from the last bank balance")), h("td", {class: "num"}, x.weeks >= 5 ? h("b", null, String(x.weeks)) : String(x.weeks)), h("td", {class: "num"}, money(x.low)), h("td", {class: "num"}, x.top ? h("span", null, h("b", null, money(x.top)), h("div", {class: "how"}, "by " + d2(x.topOn))) : "—"))))),
       h("p", {class: "how"}, `Starts from the balance of ${money2(+acct.bal)} on ${dfmt(acct.balDate)}, from PocketSmith. Pay is taken as the ${H0.payDay}th, or the Friday before a weekend.`)));
   }
@@ -546,8 +546,8 @@ function transfers(){
   const tb = h("tbody"), walk = (n, from) => { tb.append(h("tr", null, h("td", null, h("b", null, n.name), h("div", {class: "how"}, [from ? "from " + from : "comes in", n.week != null ? `every ${DAYS[n.week]}` : n.when].filter(Boolean).join(" · ")), n.note ? h("div", {class: "how"}, n.note) : null),
       h("td", {class: "num"}, n.rest ? h("span", {class: "muted"}, "what's left") : moneyInput(n.each, v => save(n, v))), h("td", {class: "num"}, money(n.total)))); n.kids.forEach(k => walk(k, n.name)); };
   (mineRoot ? mineRoot.kids : roots).forEach(n => walk(n, mineRoot ? "my share of pay" : null));
-  box.append(h("div", {class: "card"}, h("h2", null, "Every step, and the amounts"), h("p", {class: "muted"}, "Change an amount and the picture follows. Nothing here moves any money: it's the plan for transfers you set up with the bank."),
-    h("table", null, h("thead", null, h("tr", null, h("th", null, "Goes to"), h("th", {class: "num"}, "Each time"), h("th", {class: "num"}, C.mLabel(trMonth)))), tb)));
+  box.append(h("div", {class: "card"}, h("h2", null, "Every Step, and the Amounts"), h("p", {class: "muted"}, "Change an amount and the picture follows. Nothing here moves any money: it's the plan for transfers you set up with the bank."),
+    h("table", null, h("thead", null, h("tr", null, h("th", null, "Goes to"), h("th", {class: "num"}, "Each Time"), h("th", {class: "num"}, C.mLabel(trMonth)))), tb)));
   return box;
 }
 
@@ -563,7 +563,7 @@ function transactions(){
   let tmr; search.addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(() => { history.replaceState(null, "", "#transactions?" + new URLSearchParams(Object.assign({}, q, {q: search.value})).toString()); route.q.q = search.value; txLimit = 200; render(); const s2 = document.querySelector(".filters input[type=search]"); if (s2){ s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } }, 300); });
   const visLines = D.lines.filter(l => owners.includes(l.owner)).sort((a, b) => a.name.localeCompare(b.name));
   const lineSel = h("select", {"aria-label": "Line", onchange: e => go("transactions", Object.assign({}, q, {line: e.target.value}))},
-    h("option", {value: ""}, "All lines"), h("option", {value: "unsorted", selected: q.line === "unsorted"}, "Not sorted yet"), h("option", {value: "own", selected: q.line === "own"}, "Moves between our own accounts"),
+    h("option", {value: ""}, "All lines"), h("option", {value: "unsorted", selected: q.line === "unsorted"}, "Not Sorted Yet"), h("option", {value: "own", selected: q.line === "own"}, "Moves between our own accounts"),
     ...visLines.map(l => h("option", {value: l.id, selected: String(l.id) === q.line}, lname(l) + (side === "all" ? ` (${ownerLabel(l.owner)})` : ""))));
   const accts = B.accts.filter(a => a.role !== "hidden");
   const acctSel = h("select", {"aria-label": "Account", onchange: e => go("transactions", Object.assign({}, q, {acct: e.target.value}))},
@@ -609,7 +609,7 @@ function lineCell([id, date, amt, payee, acct, line, how, own, split, bank], lma
     h("option", {value: "own", selected: own && how === "override"}, "Move between our accounts"),
     ...visLines.filter(l => !l.retired && (amt < 0 ? l.dir === "out" : l.dir === "in") || l.id === line).map(l => h("option", {value: l.id, selected: l.id === line}, lname(l) + (side === "all" ? ` (${ownerLabel(l.owner)})` : ""))),
     // 26 Dec 2026: a refund goes back on the spending line it came from (and a repayment of money in on its line)
-    h("optgroup", {label: amt > 0 ? "Refund of spending" : "Cash inflow given back"}, ...visLines.filter(l => !l.retired && (amt < 0 ? l.dir === "in" : l.dir === "out") && l.id !== line).map(l => h("option", {value: l.id}, lname(l) + (side === "all" ? ` (${ownerLabel(l.owner)})` : "")))));
+    h("optgroup", {label: amt > 0 ? "Refund of spending" : "Cash Inflow given back"}, ...visLines.filter(l => !l.retired && (amt < 0 ? l.dir === "in" : l.dir === "out") && l.id !== line).map(l => h("option", {value: l.id}, lname(l) + (side === "all" ? ` (${ownerLabel(l.owner)})` : "")))));
   const always = h("label", {class: "how", style: "display:block"}, h("input", {type: "checkbox"}), " always do this for this payee");
   sel.addEventListener("change", () => change("setLine", {txn: id, line: /^\d+$/.test(sel.value) ? +sel.value : null, own: sel.value === "own", always: always.querySelector("input").checked}));
   // 27 Dec 2026: amt includes the card's overseas fee; a split must add up to the bank amount, so it uses bank when sent
@@ -657,8 +657,8 @@ function splitEditor(){
   box.append(h("strong", null, `Split ${money2(Math.abs(E.total))}`));
   E.parts.forEach((p, i) => {
     const sel = h("select", {"aria-label": `Line for part ${i + 1}`, onchange: e => { p.line = +e.target.value || null; check(); }}, h("option", {value: ""}, "Pick a line"), ...opts(main, p.line),
-      h("optgroup", {label: main === "out" ? "Cash inflows" : "Refund of spending"}, ...opts(main === "out" ? "in" : "out", p.line)));
-    if (p.line && sel.value !== String(p.line)) p.line = null;   // e.g. "Not sorted yet" can't hold a part
+      h("optgroup", {label: main === "out" ? "Cash Inflows" : "Refund of spending"}, ...opts(main === "out" ? "in" : "out", p.line)));
+    if (p.line && sel.value !== String(p.line)) p.line = null;   // e.g. "Not Sorted Yet" can't hold a part
     const inp = h("input", {class: "money", inputmode: "decimal", "aria-label": `Amount for part ${i + 1}`, value: p.amount ? nf2.format(p.amount) : "",
       oninput: e => { p.auto = false; p.amount = Math.abs(parseMoney(e.target.value) || 0); check(); }});
     inputs.push(inp);
@@ -689,11 +689,11 @@ function subscriptions(){
   const yr = live.reduce((t, r) => t + r.yearly, 0);
   const box = h("div");
   box.append(asOf());
-  box.append(h("div", {class: "card"}, h("h2", null, "Regular payments"),
+  box.append(h("div", {class: "card"}, h("h2", null, "Regular Payments"),
     h("p", null, `${live.length} regular payments found, about ${money(yr)} a year (${money(yr / 12)} a month). `,
       look.length ? h("strong", null, `${look.length} need a look.`) : "Nothing needs a look."),
     h("p", {class: "muted", style: "font-size:13px"}, "Found from the last 13 months of bank data: the same payee, a steady amount, on a steady rhythm. Groceries, eating out, allowances and the mortgage are left out. A payment can look stopped when a card is replaced, until the new card has a few months of history.")));
-  const cols = [["payee", "Payee"], ["rhythm", "How often"], ["last", "Latest", true], ["yearly", "A year", true], ["lastDate", "Last paid"], ["next", "Next expected"], ["line", "Line"], ["flags", "Check"]];
+  const cols = [["payee", "Payee"], ["rhythm", "How Often"], ["last", "Latest", true], ["yearly", "A Year", true], ["lastDate", "Last Paid"], ["next", "Next Expected"], ["line", "Line"], ["flags", "Check"]];
   const val = (r, k) => k === "line" ? ((lmap.get(r.line) || {}).name || "") : k === "flags" ? r.flags.length : k === "rhythm" ? r.every : r[k];
   const sorted = [...rows].sort((a, b) => { const x = val(a, subSort.k), y = val(b, subSort.k); return (x < y ? -1 : x > y ? 1 : 0) * subSort.dir; });
   const t = h("table", null, h("thead", null, h("tr", null, ...cols.map(([k, lbl, num]) => h("th", {class: (num ? "num " : "") + (["rhythm","lastDate","next","line"].includes(k) ? "hide-sm" : ""), style: "cursor:pointer", "aria-sort": subSort.k === k ? (subSort.dir > 0 ? "ascending" : "descending") : "none",
@@ -709,7 +709,7 @@ function subscriptions(){
       h("td", {class: "payee sub"}, h("a", {href: "#transactions?" + new URLSearchParams({q: r.key.split(" ")[0].toLowerCase()})}, r.key), h("div", {class: "how"}, `${r.rhythm} · ${r.count} payments`)),
       h("td", {class: "hide-sm"}, r.rhythm), h("td", {class: "num"}, money2(r.last)), h("td", {class: "num"}, r.yearly ? money(r.yearly) : "—"),
       h("td", {class: "hide-sm"}, dfmt(r.lastDate)), h("td", {class: "hide-sm"}, r.flags.includes("stopped") ? "—" : dfmt(r.next)),
-      h("td", {class: "hide-sm"}, l ? lname(l) : h("span", {class: "muted"}, "Not sorted yet")),
+      h("td", {class: "hide-sm"}, l ? lname(l) : h("span", {class: "muted"}, "Not Sorted Yet")),
       h("td", null, ...chips), h("td", null, h("button", {class: "btn quiet", title: "Not a subscription: hide it from this list", onclick: () => toggle(r, true)}, "Hide"))));
   }
   t.append(tb);
@@ -725,7 +725,7 @@ function subscriptions(){
 
 /* ---------- Plans: one-off spending, the home loan and the long term on one page, with saved scenarios as tabs
    (KK 26-Dec-2026, like the business tool's scenarios: Edit / Save / Cancel, Duplicate, Delete).
-   A scenario holds the long-term choices, the extra loan repayment and which joint one-off plans are on. The Base case is
+   A scenario holds the long-term choices, the extra loan repayment and which joint one-off plans are on. The Base Case is
    the saved long-term settings, the plans' own switches and scenarios.baseExtra. Others live in the joint "scenarios" setting. */
 let scId = "base", scEdit = false, scDraft = null, scName = null;
 function scStore(){ const st = setting("scenarios"); return {baseExtra: +st.baseExtra || 0, list: Array.isArray(st.list) ? st.list : []}; }
@@ -756,14 +756,14 @@ async function scSave(){
   scEdit = false; scDraft = null; scName = null; render();
 }
 async function scDuplicate(){
-  const st = scStore(), v = scCurrent(), from = scId === "base" ? "Base case" : (st.list.find(x => x.id === scId) || {}).name || "Scenario";
+  const st = scStore(), v = scCurrent(), from = scId === "base" ? "Base Case" : (st.list.find(x => x.id === scId) || {}).name || "Scenario";
   const plansOn = {}; for (const p of D.plans || []) if (p.owner === "joint") plansOn[String(p.id)] = planOn(p, v);
   const id = "s" + Date.now().toString(36), name = from + " copy";
   if (await change("settingSave", {owner: "joint", key: "scenarios", value: {baseExtra: st.baseExtra, list: st.list.concat([{id, name, lt: scClean(v.lt), extra: v.extra, plansOn}])}})){
     scId = id; scEdit = true; scDraft = null; scName = name; render(); }
 }
 function scBar(){
-  const st = scStore(), tabs = [{id: "base", name: "Base case"}].concat(st.list);
+  const st = scStore(), tabs = [{id: "base", name: "Base Case"}].concat(st.list);
   const bar = h("div", {class: "card scbar"});
   bar.append(h("div", {class: "sctabs", role: "tablist", "aria-label": "Scenarios"}, ...tabs.map(t => h("button", {type: "button", role: "tab", class: "sctab", "aria-selected": String(t.id === scId),
     disabled: scEdit && t.id !== scId, onclick: () => { if (!scEdit){ scId = t.id; render(); } }}, t.name))));
@@ -778,7 +778,7 @@ function scBar(){
   } else {
     if (scId !== "base"){ const nm = h("input", {type: "text", value: scName || "", "aria-label": "Scenario name"}); nm.addEventListener("input", () => { scName = nm.value; }); acts.append(nm); }
     acts.append(h("button", {class: "btn primary", onclick: scSave}, "Save"), h("button", {class: "btn", onclick: () => { scEdit = false; scDraft = null; scName = null; render(); }}, "Cancel"),
-      h("span", {class: "muted", style: "font-size:13px"}, scId === "base" ? "Saving changes the base case for both of you." : "The Base case stays as it is."));
+      h("span", {class: "muted", style: "font-size:13px"}, scId === "base" ? "Saving changes the Base Case for both of you." : "The Base Case stays as it is."));
   }
   bar.append(acts);
   return bar;
@@ -786,11 +786,11 @@ function scBar(){
 function plans(){
   const v = scCurrent();
   const goals = side === "joint" ? [] : C.goals(D, setting("goals").list, D.me.side);   // private: never on the joint side
-  return h("div", null, asOf(), headline(v), goals.length ? [h("h2", {class: "sec", id: "goals"}, "My goals"), goalsCard(goals, true)] : null,
+  return h("div", null, asOf(), headline(v), goals.length ? [h("h2", {class: "sec", id: "goals"}, "My Goals"), goalsCard(goals, true)] : null,
     side === "mine" && setting("super").fy ? [h("h2", {class: "sec", id: "super"}, "Super"), superSection()] : null, scBar(),
-    h("h2", {class: "sec", id: "oneoffs"}, "One-off spending, next 12 months"), oneOffs(v),
-    h("h2", {class: "sec", id: "loan"}, "Home loan"), loanSection(v),
-    h("h2", {class: "sec", id: "longterm"}, "Long term"), longtermSection(v));
+    h("h2", {class: "sec", id: "oneoffs"}, "One-Off Spending, Next 12 Months"), oneOffs(v),
+    h("h2", {class: "sec", id: "loan"}, "Home Loan"), loanSection(v),
+    h("h2", {class: "sec", id: "longterm"}, "Long Term"), longtermSection(v));
 }
 function oneOffs(v){
   const owners = C.sideOwners(side, D.me.side);
@@ -800,9 +800,9 @@ function oneOffs(v){
   const B0 = B; B = C.build(Object.assign({}, D, {plans: plansV}), side);   // this scenario's switches; put back below
   const box = h("div");
   box.append(h("div", {class: "tiles", style: "grid-template-columns:repeat(3,1fr)"},
-    tile("Lowest point with these plans", money(B.low.amount), C.mLabel(B.low.m), B.low.amount < 0),
-    tile("Without any plans", money(without.low.amount), C.mLabel(without.low.m)),
-    tile("Plans switched on", money(list.filter(p => p.on).reduce((s, p) => s + +p.amount, 0)), `${list.filter(p => p.on).length} of ${list.length}`)));
+    tile("Lowest Point with These Plans", money(B.low.amount), C.mLabel(B.low.m), B.low.amount < 0),
+    tile("Without Any Plans", money(without.low.amount), C.mLabel(without.low.m)),
+    tile("Plans Switched On", money(list.filter(p => p.on).reduce((s, p) => s + +p.amount, 0)), `${list.filter(p => p.on).length} of ${list.length}`)));
   const c = h("div", {class: "card"});
   const t = h("table", null, h("thead", null, h("tr", null, h("th", null, "On"), h("th", null, "What"), h("th", null, "Month"), h("th", {class: "num"}, "Amount"), side === "all" ? h("th", null, "Whose") : null, h("th", {class: "hide-sm"}, "Note"), h("th", null, ""))));
   const tb = h("tbody");
@@ -826,7 +826,7 @@ function oneOffs(v){
   const owner = side === "mine" ? D.me.side : "joint";
   c.append(h("p", null, h("button", {class: "btn", onclick: () => change("planSave", {owner, name: "New plan", m: C.addM(B.W.cur, 2) + "-01", amount: 1000, on: false})}, `+ Add a plan (${ownerLabel(owner)})`)));
   box.append(c);
-  box.append(h("div", {class: "card chart"}, h("h2", null, "Cash balance with and without the plans"), balanceChart(without.bal.map(b => ({m: b.m, v: b.end}))),
+  box.append(h("div", {class: "card chart"}, h("h2", null, "Cash Balance with and Without the Plans"), balanceChart(without.bal.map(b => ({m: b.m, v: b.end}))),
     h("div", {class: "legend"}, h("span", null, h("i", {style: "background:var(--bal)"}), "With plans switched on"), h("span", null, h("i", {style: "background:var(--plan)"}), "Without plans"))));
   B = B0;
   return box;
@@ -842,12 +842,12 @@ function superSection(){
   const box = h("div");
   if (closed) box.append(h("div", {class: "banner"}, `These figures are for ${fyName(S.fy)}, which has ended. Update them from the ATO before using them.`));
   box.append(h("div", {class: "tiles"},
-    tile("Super balance", money(S.balance), `${dfmt(S.balanceAt)}${age > 1 ? `, ${age} months old` : ""}`),
-    tile("Room left before tax", money(R.total), `By ${dfmt(end)}, after employer super`),
-    tile("Lost if not used", money(E.lost), R.expiring ? `Unused ${fyName(S.fy - 5)} room, ends ${dfmt(end)}` : "Nothing ends this year"),
-    tile("Real cost of the extra", money(E.cost), x ? `${money(x)} in, ${money(E.refund)} back at tax time` : "Nothing extra chosen")));
+    tile("Super Balance", money(S.balance), `${dfmt(S.balanceAt)}${age > 1 ? `, ${age} months old` : ""}`),
+    tile("Room Left Before Tax", money(R.total), `By ${dfmt(end)}, after employer super`),
+    tile("Lost If Not Used", money(E.lost), R.expiring ? `Unused ${fyName(S.fy - 5)} room, ends ${dfmt(end)}` : "Nothing ends this year"),
+    tile("Real Cost of the Extra", money(E.cost), x ? `${money(x)} in, ${money(E.refund)} back at tax time` : "Nothing extra chosen")));
   const pick = (label, v) => h("button", {class: "btn", type: "button", "aria-pressed": String(Math.round(v) === Math.round(x)), onclick: () => save({planned: Math.round(v * 100) / 100})}, label);
-  const c = h("div", {class: "card"}, h("h2", null, "What if I put extra into super?"),
+  const c = h("div", {class: "card"}, h("h2", null, "What If I Put Extra Into Super?"),
     h("div", {class: "filters"}, h("label", null, "Extra before tax ", moneyInput(x, v => save({planned: Math.max(0, v || 0)}))), pick("Nothing extra", 0),
       R.useExpiring ? pick("Use the room that ends", R.useExpiring) : null, R.total ? pick("Use all the room", R.total) : null));
   if (E.over >= 1) c.append(h("p", {class: "neg"}, `This is ${money(E.over)} over the room left. Going over the cap means extra tax.`));
@@ -859,12 +859,12 @@ function superSection(){
   box.append(c);
   const left = R.carry.map((k, i) => { let u = Math.max(0, x - R.capLeft); for (let j = 0; j < i; j++) u -= Math.min(u, R.carry[j].a); return k.a - Math.min(u, k.a); });
   box.append(h("div", {class: "grid2"},
-    h("div", {class: "card"}, h("h2", null, "Where the room comes from"), h("div", {class: "tbl-scroll"}, h("table", null,
-      h("thead", null, h("tr", null, h("th", null, "Year"), h("th", {class: "num"}, "Room"), h("th", {class: "num"}, "Left after the extra"), h("th", null, "Use by"))),
+    h("div", {class: "card"}, h("h2", null, "Where the Room Comes From"), h("div", {class: "tbl-scroll"}, h("table", null,
+      h("thead", null, h("tr", null, h("th", null, "Year"), h("th", {class: "num"}, "Room"), h("th", {class: "num"}, "Left After the Extra"), h("th", null, "Use by"))),
       h("tbody", null, h("tr", null, h("td", null, `${fyName(S.fy)} cap`), h("td", {class: "num"}, money(R.capLeft)), h("td", {class: "num"}, money(Math.max(0, R.capLeft - x))), h("td", null, dfmt(end))),
         R.carry.map((k, i) => h("tr", null, h("td", null, fyName(k.y)), h("td", {class: "num"}, money(k.a)), h("td", {class: "num"}, money(left[i])), h("td", null, dfmt(`${k.y + 5}-06-30`))))))),
       h("p", {class: "muted", style: "font-size:13px"}, "This year's cap fills first, then the oldest year.")),
-    h("div", {class: "card"}, h("h2", null, "Starting figures"),
+    h("div", {class: "card"}, h("h2", null, "Starting Figures"),
       numRow("Super balance", +S.balance || 0, v => save({balance: v || 0, balanceAt: D.today})),
       numRow(`Pay before tax, ${fyName(S.fy)}`, +S.gross || 0, v => save({gross: v || 0})),
       numRow("Tax deductions", +S.deductions || 0, v => save({deductions: v || 0})),
@@ -872,7 +872,7 @@ function superSection(){
       slider("Super earns a year", +S.ret || 0, 0, 10, 0.5, v => v + "%", v => save({ret: v})),
       slider("Years ahead", +S.years || 20, 5, 30, 1, v => String(v), v => save({years: v})),
       h("p", {class: "muted", style: "font-size:13px"}, `${S.source ? S.source + " " : ""}Loan rate ${rate}%, from the home loan section. Last changed by ${S._by || "—"}${S._at ? " on " + dfmt(S._at) : ""}.`))));
-  if (Array.isArray(S.todo) && S.todo.length) box.append(h("div", {class: "card"}, h("h2", null, "To do"), h("table", null, h("tbody", null, S.todo.map((t, i) => h("tr", null,
+  if (Array.isArray(S.todo) && S.todo.length) box.append(h("div", {class: "card"}, h("h2", null, "To Do"), h("table", null, h("tbody", null, S.todo.map((t, i) => h("tr", null,
     h("td", {style: "width:1%;white-space:nowrap"}, h("button", {class: "switch", role: "switch", "aria-checked": String(!!t.done), "aria-label": `Done: ${t.t}`, onclick: () => save({todo: S.todo.map((q, j) => j === i ? Object.assign({}, q, {done: !q.done}) : q)})})),
     h("td", {class: t.done ? "muted" : ""}, t.t, t.done ? " (done)" : "")))))));
   return box;
@@ -901,22 +901,22 @@ function loanSection(v){
   const intFY = (() => { const l = J.lines.find(x => x.key === "j_mort_int"); return l ? l.rows.filter(r => C.fyOf(r.m) === C.fyOf(J.W.cur) && r.m <= J.W.cur).reduce((s, r) => s + r.actual, 0) : 0; })();
   box.append(h("p", {class: "muted", style: "font-size:13px"}, `Home loan balance as at ${dfmt(loan.balDate)} from PocketSmith · repayments are ${latest ? "the latest weekly payment over a year" : `the average of ${C.mLabel(lastFull[2])} to ${C.mLabel(lastFull[0])}`} · rate from settings`));
   box.append(h("div", {class: "tiles"},
-    tile("Loan balance", money(bal), dfmt(loan.balDate)),
-    tile("Paying each month", money(now), extraMine ? `${money(joint)} joint + ${money(extraMine)} from my money` : latest ? "The latest weekly payment × 52 ÷ 12" : "Average of the last three months"),
+    tile("Loan Balance", money(bal), dfmt(loan.balDate)),
+    tile("Paying Each Month", money(now), extraMine ? `${money(joint)} joint + ${money(extraMine)} from my money` : latest ? "The latest weekly payment × 52 ÷ 12" : "Average of the last three months"),
     tile("Gone by", base.end ? mLong(base.end) : "Never", base.end ? `${Math.floor(base.months / 12)} years ${base.months % 12} months at this pace` : "Payments don't cover the interest"),
-    tile("Interest this year", money(intFY), "Since 1 July, from the bank")));
+    tile("Interest This Year", money(intFY), "Since 1 July, from the bank")));
   const rate = h("input", {type: "number", step: "0.01", min: "0", value: M.rate, style: "width:90px", "aria-label": "Interest rate"});
   rate.addEventListener("change", () => { const v = parseFloat(rate.value); if (isFinite(v) && v > 0 && v !== M.rate) change("settingSave", {owner: "joint", key: "mortgage", value: Object.assign({}, M, {rate: v})}); });
   const ex = moneyInput(mortExtra, x => scEditSet({extra: x})); ex.disabled = !scEdit; if (!scEdit) ex.title = "Press Edit to change";
   const saved = base.months !== Infinity && withX.months !== Infinity ? base.months - withX.months : 0;
-  const c = h("div", {class: "card"}, h("h2", null, "What if we paid extra each month?"),
+  const c = h("div", {class: "card"}, h("h2", null, "What If We Paid Extra Each Month?"),
     h("div", {class: "filters"}, h("label", null, "Extra a month ", ex), h("label", null, "Interest rate % ", rate)),
     h("p", {style: "font-size:17px"}, mortExtra > 0 && withX.end
       ? h("span", null, `Paying ${money(mortExtra)} more a month clears the loan in `, h("b", null, mLong(withX.end)), `, ${saved} months sooner, and saves `, h("b", null, money(base.interest - withX.interest)), " of interest.")
       : `At today's pace the interest still to pay is about ${base.interest === Infinity ? "unknown" : money(base.interest)}.`),
     h("p", {class: "muted", style: "font-size:13px"}, `The bank's minimum is ${money2(minP)} a month (${money(M.limit)} limit over ${M.term} months at ${M.rate}%). Paying extra into the loan can be drawn back out (redraw), so it also works as our rainy-day money. This shows the sums, not advice; check fees or fixed-rate limits with the bank.`));
   box.append(c);
-  box.append(h("div", {class: "card chart"}, h("h2", null, "Loan balance over time"), loanChart(bal, M.rate, now, mortExtra),
+  box.append(h("div", {class: "card chart"}, h("h2", null, "Loan Balance Over Time"), loanChart(bal, M.rate, now, mortExtra),
     h("div", {class: "legend"}, h("span", null, h("i", {style: "background:var(--plan)"}), "Today's pace"), h("span", null, h("i", {style: "background:var(--accent)"}), "With the extra"))));
   return box;
 }
@@ -964,11 +964,11 @@ function longtermSection(v){
     slider(`${p0.child || "Child"} moves to the dearer school in`, (p0.school || {}).switchYear, (p0.school || {}).year0 + 1, (p0.school || {}).year0 + 7, 1, v => `${v} (Year ${v - (p0.school || {}).year0})`, x => set("school", Object.assign({}, p0.school, {switchYear: x}))),
     slider("Car replacement year (far left = none)", p0.carCost > 0 ? p0.carYear : 2026, 2026, 2036, 1, v => v === 2026 ? "None" : String(v), x => { if (x === 2026) set("carCost", 0); else scEditSet({lt: {carCost: p0.carCost || 60000, carYear: x}}); }),
     slider("Car cost", p0.carCost, 0, 120000, 5000, money, v => set("carCost", v)),
-    h("details", null, h("summary", null, "Starting figures"),
+    h("details", null, h("summary", null, "Starting Figures"),
       numRow(`${A}'s take-home a month`, p0.aTakeHome, v => set("aTakeHome", v)), numRow(`${biz} income a month (before tax)`, p0.biz, v => set("biz", v)),
       numRow("Joint loan repayment today", p0.fixedJoint, v => set("fixedJoint", v)), numRow(`${A}'s own top-up a month`, p0.top, v => set("top", v)),
       numRow("HECS owing now", p0.hecs, v => set("hecs", v)), numRow("HECS added each study year", p0.hecsNew, v => set("hecsNew", v))),
-    h("p", {class: "muted", style: "font-size:12px"}, `Base case last changed by ${base._by || "—"}${base._at ? " on " + dfmt(base._at) : ""}.`));
+    h("p", {class: "muted", style: "font-size:12px"}, `Base Case last changed by ${base._by || "—"}${base._at ? " on " + dfmt(base._at) : ""}.`));
   if (!scEdit) rail.querySelectorAll("input,select").forEach(x => { x.disabled = true; x.title = "Press Edit to change"; });
   const first = sc.all[0] || {};
   const res = h("div");
@@ -976,11 +976,11 @@ function longtermSection(v){
   if (tried) res.append(h("div", {class: "banner", id: "trying"}, `Trying ${tried} change${tried === 1 ? "" : "s"}. Nothing is saved.`, h("button", {class: "btn", onclick: () => { ltTry = {}; render(); }}, "Back to the plan")));
   res.append(h("p", {class: "muted", style: "font-size:13px"}, `From ${C.mLabel(start)}, loan balance ${money(bal)} (${dfmt(loan && loan.balDate)}), rate ${p.rate}%. Today's dollars: no inflation or pay rises. Tax: resident rates from 1 July 2026, Medicare, 2025-26 HECS; accountant to confirm. Repayments stay as they are until ${p.holdUntil ? mLong(p.holdUntil) : "now"}.`));
   res.append(h("div", {class: "tiles"},
-    tile("Loan gone", when(sc), sc.end ? `${Math.floor(months(sc) / 12)} years ${months(sc) % 12} months` : ""),
-    tile("At today's pace", when(pace), sc.end && pace.end ? `${months(pace) - months(sc)} months later` : ""),
-    tile("Interest to pay", money(sc.interest), `Minimum only: ${money(mn.interest)}`),
-    tile("Spare cash this month", money(first.free + 0), "After costs, personal money and the minimum repayment", first.free < 0)));
-  res.append(h("div", {class: "card chart"}, h("h2", null, "Loan balance, year by year"), ltChart(sc, mn, pace, p, bal),
+    tile("Loan Gone", when(sc), sc.end ? `${Math.floor(months(sc) / 12)} years ${months(sc) % 12} months` : ""),
+    tile("At Today's Pace", when(pace), sc.end && pace.end ? `${months(pace) - months(sc)} months later` : ""),
+    tile("Interest to Pay", money(sc.interest), `Minimum only: ${money(mn.interest)}`),
+    tile("Spare Cash This Month", money(first.free + 0), "After costs, personal money and the minimum repayment", first.free < 0)));
+  res.append(h("div", {class: "card chart"}, h("h2", null, "Loan Balance, Year by Year"), ltChart(sc, mn, pace, p, bal),
     h("div", {class: "legend"}, h("span", null, h("i", {style: "background:var(--accent)"}), "These choices"), h("span", null, h("i", {style: "background:var(--plan)"}), "Today's pace"), h("span", null, h("i", {style: "background:var(--bal);opacity:.6"}), "Minimum only"), h("span", null, "● Workbook plan"))));
   res.append(datesCard(sc, p), choicesCard(p0, M, start, bal));
   res.append(splitBox(first, p, A, Bn));
@@ -997,14 +997,14 @@ function choicesCard(p, M, start, bal){
     h("td", null, h("button", {class: "switch", role: "switch", "aria-checked": String(c.on), "aria-label": c.name, onclick: () => { const st = Object.assign({}, ltTry); if (c.on === c.plan) st[c.id] = !c.on; else delete st[c.id]; ltTry = st; render(); }})),
     h("td", null, c.name), h("td", {class: "num" + (c.worth < -50 ? " neg" : "")}, signed(c.worth, "better", "worse")), h("td", {class: "num"}, mon(c.months)), h("td", {class: "num hide-sm"}, signed(c.interest, "more", "less")));
   const part = (title, rows) => rows.length ? [h("tr", null, h("th", {colspan: 5, scope: "rowgroup"}, title)), ...rows.map(row)] : [];
-  return h("div", {class: "card", id: "choices"}, h("h2", null, "What each choice costs"),
+  return h("div", {class: "card", id: "choices"}, h("h2", null, "What Each Choice Costs"),
     h("p", {class: "muted", style: "font-size:13px"}, "Each one compared with the same plan without it, biggest first. Flick a switch to see it in the figures and chart above."),
-    h("div", {class: "tbl-scroll"}, h("table", null, h("thead", null, h("tr", null, h("th", null, "On"), h("th", null, "Choice"), h("th", {class: "num"}, `By end of ${y}`), h("th", {class: "num"}, "Loan gone"), h("th", {class: "num hide-sm"}, "Interest"))),
+    h("div", {class: "tbl-scroll"}, h("table", null, h("thead", null, h("tr", null, h("th", null, "On"), h("th", null, "Choice"), h("th", {class: "num"}, `By End of ${y}`), h("th", {class: "num"}, "Loan Gone"), h("th", {class: "num hide-sm"}, "Interest"))),
       h("tbody", null, ...part("In the plan", list.filter(c => c.plan)), ...part("Things to try", list.filter(c => !c.plan))))),
     h("p", {class: "muted", style: "font-size:12px"}, `“By end of ${y}” is the difference in cash put aside, less the loan and HECS still owing. Savings are assumed to earn no interest.`));
 }
 function datesCard(sc, p){
-  return h("div", {class: "card", id: "keydates"}, h("h2", null, "Key dates"),
+  return h("div", {class: "card", id: "keydates"}, h("h2", null, "Key Dates"),
     h("ol", {class: "dates"}, ...L.keyDates(sc, p).map(e => h("li", {class: e.main ? "main" : null}, h("b", null, e.m == null ? String(e.y) : `${MS[e.m]} ${e.y}`), h("span", null, e.text)))));
 }
 /* The answer in a sentence or two, at the top of Overview and Plans (KK 28 Dec 2026). */
@@ -1053,7 +1053,7 @@ function splitBox(r, p, A, Bn){
   const parts = [["Home loan from joint money", r.pay - (r.top || 0), "var(--bal)"], ["Personal money", r.personal, "#B7791F"], ["Joint costs and school", r.living + r.school, "#2C8C8C"],
     ["Extraordinary", r.oneoff, "#C8553D"], ["Held back for tax and HECS", r.hold, "#7A4FA3"], ["Left over", r.left, "var(--plan)"]];
   const tot = parts.reduce((s, x) => s + Math.max(x[1], 0), 0) || 1;
-  return h("div", {class: "card"}, h("h2", null, `Where this month's money goes (${money(r.moneyIn)} in)`),
+  return h("div", {class: "card"}, h("h2", null, `Where This Month's Money Goes (${money(r.moneyIn)} in)`),
     h("div", {class: "bar", role: "img", "aria-label": "Monthly split"}, ...parts.map(([k, v, c]) => h("span", {title: `${k}: ${money(v)}`, style: `width:${Math.max(v, 0) / tot * 100}%;background:${c}`}))),
     h("table", null, h("tbody", null, ...parts.map(([k, v, c]) => h("tr", null, h("td", null, h("i", {style: `display:inline-block;width:10px;height:10px;background:${c};margin-right:8px`}), k), h("td", {class: "num"}, money(v)))),
       r.short ? h("tr", null, h("td", {class: "neg"}, "Short this month"), h("td", {class: "num neg"}, money(r.short))) : null)),
