@@ -152,7 +152,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     await pg.locator(".fold.own-h").first().click(); await pg.waitForTimeout(100); if (await ln() >= n0) bad("Joint did not fold");
     await pg.goto("http://localhost:8765/?who=kk#spending?line=4"); await pg.waitForSelector(".list button.ln[aria-current=true]");
     await pg.locator(".fold.grp-h[aria-expanded=true]").first().click(); await pg.waitForTimeout(100); if (await pg.locator(".list button.ln[aria-current=true]").count()) bad("the picked line's category can't be closed");
-    if ((await pg.textContent("nav.tabs a[aria-current=page]")) !== "Budget") bad("an old Spending link should open Budget");
+    if ((await pg.textContent("nav.tabs a[aria-current=page]")) !== "Actuals & Forecasts") bad("an old Spending link should open Actuals & Forecasts");
     if (!/^J120Groceries/.test(await pg.textContent(".detail h2"))) bad("line heading has no ID: " + await pg.textContent(".detail h2"));
     { const secs = await pg.evaluate(() => [...document.querySelectorAll(".list .dir")].map(d => d.textContent)); if (secs.filter(t => /^Transfersmoved, last 12 months$/.test(t)).length !== 2) bad("transfers section " + JSON.stringify(secs));
       await pg.goto("http://localhost:8765/?who=kk#budget?line=21"); await pg.waitForSelector(".xfernote"); if (!/J140 A allowance on Joint/.test(await pg.textContent(".xfernote"))) bad("other half: " + await pg.textContent(".xfernote")); if (await pg.locator(".detail input.money").count()) bad("a transfer still has a budget to fill in"); }

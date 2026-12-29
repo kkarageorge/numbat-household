@@ -105,14 +105,12 @@ function notices(){
     if (soon.length) n.push(h("div", {class: "banner"}, `${soon[0].label} runs short on ${dfmt(soon[0].first.d)}${soon.length > 1 ? `, and ${soon.length - 1} more within 60 days` : ""}.`, h("button", {class: "btn", onclick: () => go("accounts", {a: String(soon[0].id)})}, "Show"))); }
   const nb = $("#banners"); if (!nb.querySelector(".err[role=alert]")) nb.replaceChildren(...n);
 }
-function sideName(){ return side === "mine" ? "My money" : side === "joint" ? "Joint money" : "All our money"; }
-function asOf(){ return h("p", {class: "muted", style: "font-size:13px;margin:4px 0 12px"}, `${sideName()} · bank balances as at ${dfmt(maxBalDate())}, from PocketSmith · forecast months from the saved forecast`); }
 function maxBalDate(){ return B.accts.filter(a => a.role !== "loan").map(a => a.balDate).filter(Boolean).sort().pop(); }
 
 /* ---------- Overview ---------- */
 function overview(){
   const f = h("div");
-  f.append(asOf(), headline());
+  f.append(headline());
   const low = B.low, tm = B.thisMonth, pct = tm.forecast ? Math.round(tm.spent / tm.forecast * 100) : 0;
   f.append(h("div", {class: "tiles"},
     tile("Cash Now", money(B.cashNow), `Everyday accounts and cards, ${dfmt(maxBalDate())}`),
@@ -299,7 +297,7 @@ function budget(){
   if (!sel) det.append(h("div", {class: "card"}, h("p", null, "Pick a line on the left.")));
   else det.append(lineDetail(sel));
   wrap.append(list, det);
-  return h("div", null, asOf(), wrap);
+  return h("div", null, wrap);
 }
 /* Add a line inline (no browser pop-ups). */
 function addLine(){
@@ -321,7 +319,7 @@ function transferDetail(l){
     h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name),
     h("div", {class: "muted", style: "font-size:13px"}, `Transfer ${l.dir === "in" ? "in" : "out"} · ${ownerLabel(l.owner)} · no forecast`),
     h("div", {class: "tiles", style: "grid-template-columns:1fr"}, tile("Last 12 Months", money(C.register(D, l).total), l.dir === "in" ? "moved in" : "moved out")), checkBoxes(l),
-    h("p", {class: "muted xfernote"}, "Money moving between accounts, so it isn't income or spending and no Budget total counts it.",
+    h("p", {class: "muted xfernote"}, "Money moving between accounts, so it isn't income or spending and no total counts it.",
       tw ? h("span", null, " The other half is ", h("b", null, lname(tw)), ` on ${ownerLabel(tw.owner)}.`) : null,
       next && next.forecast ? ` The cash balance chart on Overview assumes about ${money(next.forecast)} a month keeps moving.` : null));
   const tb = h("tbody");
@@ -528,7 +526,6 @@ function accounts(){
   const act = a => { const w = (a.why || []).map(x => x.n > 1 ? `${x.n} × ${x.what}` : x.what).join(", ");
     return a.state === "short" ? [`${out(a)} Moving in ${money(-a.low.bal)} covers the year${isFinite(a.extra) && a.extra < -a.low.bal ? `, or ${money(a.extra)} more each month from now` : ""}.`, a.cover ? ` ${a.cover.label} could cover it.` : "", w ? h("div", {class: "how"}, "Because of " + w) : null]
       : a.state === "drift" ? [`${out(a)} Send it more, or trim what it pays for.`] : ["What goes on it is more than the plan pays off."]; };
-  box.append(h("p", {class: "muted", style: "font-size:13px;margin:4px 0 12px"}, `${sideName()} · from the bank balances, the transfer plan and the forecasts`));
   box.append(h("div", {class: "card"}, h("h2", {class: "acth"}, bad.length ? `${bad.length} Account${bad.length === 1 ? " Needs" : "s Need"} Attention` : "No Account Runs Short in the Next 12 Months"),
     bad.length ? h("ul", {class: "acts"}, bad.map(a => h("li", null, h("div", {class: "an"}, h("b", null, a.label), h("span", {class: "neg"}, line(a))), h("div", null, ...act(a))))) : null));
   const sel = list.find(a => String(a.id) === route.q.a) || bad[0] || list.find(a => a.planned), pick = a => go("accounts", {a: String(a.id)});
@@ -597,8 +594,7 @@ function transfers(){
       n.gap ? h("div", {class: "how gap" + (n.gap < 0 ? " down" : "")}, n.gap > 0 ? `▲ ${money(n.gap)} stays in for longer months` : `▼ ${money(-n.gap)} more goes out than in`) : null),
     kids.length ? h("ul", null, kids.map(node)) : null); els.set(n, li.firstChild); return li; };
   let org;
-  box.append(h("p", {class: "muted", style: "font-size:13px;margin:4px 0 12px"}, `${sideName()} · a plan for the months ahead, not a record of what moved`),
-    h("div", {class: "card"}, h("div", {class: "trhead"}, h("h2", {style: "margin:0"}, "Where a Month's Pay Goes"), h("div", {class: "trmonth"}, spans.length > 1 ? move(-1) : null, h("b", {"aria-live": "polite"}, spanLabel), spans.length > 1 ? move(1) : null)),
+  box.append(h("div", {class: "card"}, h("div", {class: "trhead"}, h("h2", {style: "margin:0"}, "Where a Month's Pay Goes"), h("div", {class: "trmonth"}, spans.length > 1 ? move(-1) : null, h("b", {"aria-live": "polite"}, spanLabel), spans.length > 1 ? move(1) : null)),
       org = h("div", {class: "org"}, h("ul", null, h("li", null, h("div", {class: "ob root"}, h("div", {class: "on"}, mineRoot ? "My share of pay" : "Pay in"), h("div", {class: "oa"}, money(total)), mineRoot && mineRoot.when ? h("div", {class: "how"}, mineRoot.when) : null),
         h("ul", null, (mineRoot ? mineRoot.kids : roots).map(node))))),
       h("div", {class: "legend2"}, h("span", null, h("i", {class: "ob in"}), "Pay"), h("span", null, h("i", {class: "ob"}), "Bank account"), h("span", null, h("i", {class: "ob end"}), "Where it ends up"), wks ? h("span", null, h("i", {class: "wkp"}), "Paid out weekly") : null, h("span", null, "Point at a box to see what it pays for; click to keep it open"))));
@@ -641,7 +637,6 @@ function transactions(){
   const owners = C.sideOwners(side, D.me.side);
   const q = route.q;
   const box = h("div");
-  box.append(asOf());
   const search = h("input", {type: "search", placeholder: "Search description, amount or line ID", value: q.q || "", "aria-label": "Search"});
   let tmr; search.addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(() => { history.replaceState(null, "", "#transactions?" + new URLSearchParams(Object.assign({}, q, {q: search.value})).toString()); route.q.q = search.value; txLimit = 200; render(); const s2 = document.querySelector(".filters input[type=search]"); if (s2){ s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } }, 300); });
   const visLines = D.lines.filter(l => owners.includes(l.owner)).sort((a, b) => a.name.localeCompare(b.name));
@@ -771,7 +766,6 @@ function subscriptions(){
   const live = rows.filter(r => !r.flags.includes("stopped")), look = rows.filter(r => r.flags.length);
   const yr = live.reduce((t, r) => t + r.yearly, 0);
   const box = h("div");
-  box.append(asOf());
   box.append(h("div", {class: "card"}, h("h2", null, "Regular Payments"),
     h("p", null, `${live.length} regular payments found, about ${money(yr)} a year (${money(yr / 12)} a month). `,
       look.length ? h("strong", null, `${look.length} need a look.`) : "Nothing needs a look."),
@@ -869,7 +863,7 @@ function scBar(){
 function plans(){
   const v = scCurrent();
   const goals = side === "joint" ? [] : C.goals(D, setting("goals").list, D.me.side);   // private: never on the joint side
-  return h("div", null, asOf(), headline(v), goals.length ? [h("h2", {class: "sec", id: "goals"}, "My Goals"), goalsCard(goals, true)] : null,
+  return h("div", null, headline(v), goals.length ? [h("h2", {class: "sec", id: "goals"}, "My Goals"), goalsCard(goals, true)] : null,
     side === "mine" && setting("super").fy ? [h("h2", {class: "sec", id: "super"}, "Super"), superSection()] : null, scBar(),
     h("h2", {class: "sec", id: "oneoffs"}, "One-Off Spending, Next 12 Months"), oneOffs(v),
     h("h2", {class: "sec", id: "loan"}, "Home Loan"), loanSection(v),
