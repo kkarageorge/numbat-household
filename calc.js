@@ -128,7 +128,7 @@ function paysFor(D, roots, from, to){
   const out = new Map();
   for (const n of all) if (n.pays){ const owner = n.mine ? (D.me || {}).side : "joint";
     const ls = (D.lines || []).filter(l => l.owner === owner && !l.retired && (n.pays === "rest" ? l.dir === "out" && !l.transfer && !named.has(l.id) && sum.get(l.id) > 0 : n.pays.includes(l.id)));
-    if (ls.length) out.set(n.id, ls.sort((a, b) => String(a.code).localeCompare(String(b.code)))); }
+    if (ls.length) out.set(n.id, ls.sort((a, b) => String(a.name || a.code).localeCompare(String(b.name || b.code)))); }
   return out;
 }
 

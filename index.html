@@ -234,8 +234,11 @@ td.payee.sub{min-width:120px}
 .ob.root{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.ob.root .how{color:inherit}
 .ob.in{background:var(--wash);border-color:var(--accent)}
 .ob.end{background:var(--cell);border-style:dashed;box-shadow:none}
-.tip.wide{max-width:min(360px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:hidden;padding:10px 12px;line-height:1.45;border:1px solid var(--line)}
-.tip.wide>div{margin-top:4px}.tip.wide .tph{font-weight:700;margin-top:8px}
+.tip.wide{max-width:min(320px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:hidden;padding:12px 14px;line-height:1.45;border:1px solid var(--line)}
+.tip.wide:has(ul.tcols){width:min(480px,calc(100vw - 16px));max-width:none}
+.tip .tpn{font-size:16px;font-weight:700}.tip .tpd{color:var(--muted);margin-top:2px}
+.tip .tph{color:var(--muted);font-size:12px;border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.tip ul{margin:2px 0 0;padding-left:18px;font-size:14px}.tip ul.tcols{columns:2;column-gap:28px}.tip li{break-inside:avoid;margin-top:3px}.tip li span{color:var(--muted);font-size:12px}
 .org .wkp{padding:1px 6px;font-size:11.5px}
 .org .ob.has{cursor:help}
 .org .ob.has:hover,.org .ob.has:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
