@@ -258,7 +258,7 @@ function budget(){
     h("span", null, h("span", {class: "tw", "aria-hidden": "true"}, open ? "▾" : "▸"), label), amount);
   const flip = (set, key) => () => { set.has(key) ? set.delete(key) : set.add(key); };
   const lineBtn = l => h("button", {type: "button", class: "ln", "aria-current": String(sel === l), onclick: () => go("budget", {line: l.id})},
-    h("span", null, l.code ? h("span", {class: "code"}, l.code) : null, h("span", {class: "nm"}, l.name), l.inCash ? null : h("span", {class: "own"}, "info only")), checkMark(l),
+    h("span", {class: "lbl", title: l.name}, l.code ? h("span", {class: "code"}, l.code) : null, h("span", {class: "nm"}, l.name), l.inCash ? null : h("span", {class: "own"}, "info only")), checkMark(l),
     h("span", {class: "num"}, money(moved(l) ? (l.dir === "out" ? -1 : 1) * past.get(l.id) : fig(l))));
   const owners = [...new Set(lines.map(l => l.owner))].sort((x, y) => (x === "joint" ? 0 : 1) - (y === "joint" ? 0 : 1));
   const modeBtn = (k, label, note) => h("button", {type: "button", "aria-pressed": String(listMode === k), title: note, onclick: () => { listMode = k; localStorage.setItem("numbat-household-list", k); render(); }}, label);
