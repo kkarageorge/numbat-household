@@ -182,11 +182,11 @@ function bigBills(){
 }
 /* Goals to spend nothing on something: clear days in a row, times since it began, and the year before to compare. */
 function goalsCard(list){
-  const times = x => x.n ? `${x.n} time${x.n === 1 ? "" : "s"}, ${money(x.spent)}` : "None", tip = g => [g.last ? `Last one ${dfmt(g.last)}.` : "None so far.", g.started && g.limit ? `Forecast by now ${money(g.planned)}.` : "", g.note || ""].filter(Boolean).join(" ");
+  const times = x => x.n ? `${x.n} time${x.n === 1 ? "" : "s"}, ${money(x.spent)}` : "None", tip = g => [g.last ? `Last one ${dfmt(g.last)}.` : "None so far.", g.started && g.limit ? `Forecast by now ${money(g.planned)}.` : "", g.note || ""].filter(Boolean).join(" "), days = list.some(g => g.started && !g.limit);   // no empty column before the goals start
   return h("div", {class: "card goals", id: "goals"}, h("h2", null, "My Goals"), h("div", {class: "tbl-scroll"}, h("table", null,
-    h("thead", null, h("tr", null, h("th", null, "Goal"), h("th", {class: "num"}, "Clear Days"), h("th", {class: "num"}, "So Far"), h("th", {class: "num hide-sm"}, "Year Before"))),
+    h("thead", null, h("tr", null, h("th", null, "Goal"), days ? h("th", {class: "num"}, "Clear Days") : null, h("th", {class: "num"}, "So Far"), h("th", {class: "num hide-sm"}, "Year Before"))),
     h("tbody", null, list.map(g => h("tr", {title: tip(g)}, h("td", null, g.name),
-      h("td", {class: "num"}, !g.started || g.limit ? "" : `${g.streak} day${g.streak === 1 ? "" : "s"}`),
+      days && h("td", {class: "num"}, !g.started || g.limit ? "" : `${g.streak} day${g.streak === 1 ? "" : "s"}`),
       h("td", {class: "num"}, !g.started ? `Starts ${dfmt(g.from)}` : !g.limit ? times(g.since) : h("span", {class: g.since.spent > g.limit ? "neg" : null}, g.since.spent > g.limit ? `${money(g.since.spent - g.limit)} over` : `${money(g.limit - g.since.spent)} left`)),
       h("td", {class: "num hide-sm"}, g.limit ? money(g.before.spent) : times(g.before))))))));
 }
