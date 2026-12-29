@@ -135,7 +135,10 @@ t("transfers: five weeks between pays need a top-up, paid on the Friday before a
     assert.deepEqual(r.B.first, {d: "2027-03-06", bal: -460}); assert.equal(r.B.state, "short"); assert.equal(Math.round(r.B.extra), 230); assert.equal(r.B.why[0].what, "Rates");   // 40 + 200 x 2 - 900, on last year's day
     assert.equal(r.H.ev.filter(e => e.amt === -120 && e.t < Date.parse("2027-01-15")).length, 3); assert.equal(r.H.ev.find(e => e.amt === 720).t, Date.parse("2027-01-15")); assert.equal(r.H.ev.filter(e => e.amt === 720)[1].t, Date.parse("2027-02-15"));
     assert.equal(r.H.ev.filter(e => e.amt === 720)[4].t, Date.parse("2027-05-14"));   // the 15th is a Saturday
-    assert.equal(r.C.state, "ok"); assert.ok(r.C.ev.some(e => e.kind === "spread")); }
+    assert.equal(r.C.state, "ok"); assert.ok(r.C.ev.some(e => e.kind === "spread"));
+    // pending payments after the last settled day count, once, and come off what is left of the month; a pay already gone starts no new weekly steps
+    const P = C.accountsAhead({...DD, pending: [[1, "2026-12-29", -60, "SHOP", "C"], [2, "2026-12-28", -7, "OLD", "C"], [3, "2026-12-29", 25, "IN", "B"]]}, [{id: "pay", amt: 720, name: "Pay", kids: [{id: "h", acct: "H", rest: 1, kids: [{id: "c", acct: "C", amt: 520, wk: 3, pays: "rest"}]}]}], {pay: {pay: 15}}, "joint"), c = P.find(a => a.id === "C");
+    assert.equal(c.bal, -160); assert.equal(P.find(a => a.id === "B").bal, 65); assert.ok(!c.ev.some(e => e.kind === "weekly" && e.t < Date.parse("2027-01-22"))); assert.equal(Math.round(c.ev.filter(e => e.t < Date.parse("2027-01-01")).reduce((t, e) => t + e.amt, 0)), -240); }
   const R = C.holding({bal: 250, balDate: "2027-01-05", payDay: 15, payIn: 1000, out: 240, week: 3, months: 4});
   assert.deepEqual(R.map(x => [x.from, x.to, x.weeks, x.low, x.top, x.topOn]), [["2027-01-05", "2027-01-15", 2, 0, 230, "2027-01-13"], ["2027-01-15", "2027-02-15", 4, 40, 0, null], ["2027-02-15", "2027-03-15", 4, 80, 0, null], ["2027-03-15", "2027-04-15", 5, 0, 120, "2027-04-14"]]);
   assert.equal(C.holding({bal: 0, balDate: "2027-05-01", payDay: 15, payIn: 1, out: 0, week: 3, months: 1})[0].to, "2027-05-14");

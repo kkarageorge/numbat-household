@@ -301,6 +301,11 @@ function accountsAhead(D, tree, timing, side){
   const months = Array.from({length: 13}, (_, i) => addM(cur, i)), end = at(months[12] + "-01") + (dim(months[12]) - 1) * day, T = timing || {}, wkday = T.weekday ?? 3;
   const payDate = (m, d) => { const t = at(`${m}-${String(Math.min(d, dim(m))).padStart(2, "0")}`), w = new Date(t).getUTCDay(); return t - (w === 6 ? 1 : w === 0 ? 2 : 0) * day; };
   const acc = new Map((D.accounts || []).filter(a => a.bal != null).map(a => [a.id, {id: a.id, label: a.label, owner: a.owner, role: a.role, bal: +a.bal, balDate: String(a.balDate).slice(0, 10), ev: [], planned: false}]));
+  // 29 Dec 2026: payments still pending count too, or the balance looks days old. Ones on or before the last settled day are already in it.
+  const pend = (D.pending || []).map(p => ({d: String(p[1]).slice(0, 10), amt: +p[2], id: p[4]})), spent = new Map();
+  for (const a of acc.values()){ const mine = pend.filter(p => p.id === a.id && p.d > a.balDate); if (!mine.length) continue;
+    a.bal = Math.round((a.bal + mine.reduce((t, p) => t + p.amt, 0)) * 100) / 100; a.balDate = mine.map(p => p.d).sort().pop(); a.pending = mine.length;
+    spent.set(a.id, mine.filter(p => p.amt < 0 && !pend.some(o => o.id !== p.id && Math.abs(o.amt + p.amt) < 0.005)).reduce((t, p) => t - p.amt, 0)); }
   const put = (id, t, amt, what, kind) => { const a = acc.get(id); if (!a) return; a.planned = true; if (amt && t <= end && t >= today && !(t === today && a.balDate === D.today)) a.ev.push({t, amt, what, kind}); };
   const firstM = months[1];
   for (const m of months){
@@ -308,7 +313,7 @@ function accountsAhead(D, tree, timing, side){
     const go = (n, from, fromName, pay) => {
       const inn = n.total - (n.joined ? n.joined.amt : 0), to = n.acct, days = [];
       if (n.wk === true || n.week != null){ const w = n.week ?? (T.on || {})[n.id] ?? wkday; for (let t = at(m + "-01"); iso(t).slice(0, 7) === m; t += day) if (new Date(t).getUTCDay() === w) days.push(t); }
-      else if (n.wk) for (let i = 1; i <= n.wk; i++) days.push(pay + 7 * i * day);
+      else if (n.wk){ if (pay >= today) for (let i = 1; i <= n.wk; i++) days.push(pay + 7 * i * day); }   // the plan starts with the next pay
       else days.push(pay);
       const each = n.week != null ? n.total / n.times : n.wk ? n.perWeek : inn, kind = n.wk || n.week != null ? "weekly" : "monthly";
       if (from !== to) for (const t of days){ if (from) put(from, t, -each, n.name, kind); if (to) put(to, t, each, "From " + (fromName || "pay"), kind); }
@@ -324,7 +329,9 @@ function accountsAhead(D, tree, timing, side){
   for (const {l, ids} of payers.values()){
     const rows = lineMonths(l, X, W).filter(r => r.m >= cur && r.m <= months[12]), full = rows.filter(r => r.m > cur).map(r => r.forecast), least = Math.min(...full);
     ids.forEach((id, i) => { const part = v => ids.length === 1 ? v : i === 0 ? Math.min(v, least) : i === 1 ? Math.max(v - least, 0) : 0, vs = full.map(part), lo = Math.min(...vs), even = lo > 0 && Math.max(...vs) <= lo * 1.5;
-      for (const r of rows){ const v = part(r.m === cur ? r.left : r.forecast); if (!(v > 0)) continue;
+      for (const r of rows){ let v = part(r.m === cur ? r.left : r.forecast);
+        if (r.m === cur && v > 0){ const used = Math.min(v, spent.get(id) || 0); v -= used; if (used) spent.set(id, spent.get(id) - used); }   // pending spending is part of this month's
+        if (!(v > 0)) continue;
         if (even){ const a = r.m === cur ? today + day : at(r.m + "-01"), z = at(r.m + "-01") + (dim(r.m) - 1) * day, n = Math.round((z - a) / day) + 1; if (n > 0) for (let t = a; t <= z; t += day) put(id, t, -v / n, l.name, "spread"); }
         else put(id, r.m === cur ? Math.max(today + day, payD(r.m, lastDay(l.id, r.m))) : payD(r.m, lastDay(l.id, r.m)), -v, l.name, "bill"); } });
   }
@@ -339,7 +346,8 @@ function accountsAhead(D, tree, timing, side){
       if (r < a.low.bal - 0.005) a.low = {d: iso(t), bal: r};
       if (r <= -1){ if (!a.first) a.first = {d: iso(t), bal: r}; const x = pays2 ? -r / pays2 : Infinity; a.extra = Math.max(a.extra || 0, x); }
     }
-    a.drift = a.planned ? (b - a.bal) / 12 : 0;
+    const open = a.series.filter(x => x[0].slice(0, 7) === cur).pop();
+    a.drift = a.planned ? (b - (open ? open[1] : a.bal)) / 12 : 0;   // twelve whole months, so part of a month can't tip it
     const card = a.role === "card" || a.role === "loan";
     a.state = !a.planned ? "none" : card ? (a.role === "card" && a.drift <= -50 ? "growing" : "ok") : a.first && a.drift <= -50 ? "drift" : a.first ? "short" : "ok";
     if (a.state === "short"){ const lowT = at(a.low.d), by = new Map(); for (const e of a.ev) if (e.amt < 0 && e.kind !== "spread" && e.t <= lowT && e.t > lowT - 31 * day){ const o = by.get(e.what) || {what: e.what, n: 0, amt: 0}; o.n++; o.amt -= e.amt; by.set(e.what, o); } a.why = [...by.values()].sort((x, y) => y.amt - x.amt).slice(0, 3); }

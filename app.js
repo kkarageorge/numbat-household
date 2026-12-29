@@ -524,9 +524,10 @@ function ahead(){ if (aheadMemo[0] !== D || aheadMemo[1] !== side) aheadMemo = [
 function accounts(){
   const box = h("div"), list = ahead(), order = {joint: 0}, by = (a, b) => (order[a.owner] ?? 1) - (order[b.owner] ?? 1) || a.label.localeCompare(b.label), bad = list.filter(a => !["ok", "none"].includes(a.state)).sort((a, b) => a.state !== b.state ? (a.state === "short" ? -1 : 1) : (a.first || a.low).d < (b.first || b.low).d ? -1 : 1);
   const line = a => a.state === "short" ? `${money(-a.low.bal)} short on ${dfmt(a.low.d)}` : a.state === "drift" ? `Spends ${money(-a.drift)} a month more than it gets` : `Owes ${money(-a.drift)} more each month`;
+  const out = a => a.first.d === D.today ? "Below zero now." : `Runs out on ${dfmt(a.first.d)}.`;
   const act = a => { const w = (a.why || []).map(x => x.n > 1 ? `${x.n} × ${x.what}` : x.what).join(", ");
-    return a.state === "short" ? [`Move in ${money(-a.low.bal)} by ${dfmt(a.first.d)}${isFinite(a.extra) && a.extra < -a.low.bal ? `, or ${money(a.extra)} more each month from now` : ""}.`, a.cover ? ` ${a.cover.label} could cover it.` : "", w ? h("div", {class: "how"}, "Because of " + w) : null]
-      : a.state === "drift" ? [`Below zero from ${dfmt(a.first.d)}. Send it more, or trim what it pays for.`] : ["What goes on it is more than the plan pays off."]; };
+    return a.state === "short" ? [`${out(a)} Moving in ${money(-a.low.bal)} covers the year${isFinite(a.extra) && a.extra < -a.low.bal ? `, or ${money(a.extra)} more each month from now` : ""}.`, a.cover ? ` ${a.cover.label} could cover it.` : "", w ? h("div", {class: "how"}, "Because of " + w) : null]
+      : a.state === "drift" ? [`${out(a)} Send it more, or trim what it pays for.`] : ["What goes on it is more than the plan pays off."]; };
   box.append(h("p", {class: "muted", style: "font-size:13px;margin:4px 0 12px"}, `${sideName()} · from the bank balances, the transfer plan and the forecasts`));
   box.append(h("div", {class: "card"}, h("h2", {class: "acth"}, bad.length ? `${bad.length} Account${bad.length === 1 ? " Needs" : "s Need"} Attention` : "No Account Runs Short in the Next 12 Months"),
     bad.length ? h("ul", {class: "acts"}, bad.map(a => h("li", null, h("div", {class: "an"}, h("b", null, a.label), h("span", {class: "neg"}, line(a))), h("div", null, ...act(a))))) : null));
