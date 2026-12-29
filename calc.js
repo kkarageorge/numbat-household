@@ -112,6 +112,26 @@ function goals(D, list, owner){
   });
 }
 
+/* The stretches of months in which the plan stays the same (KK 29 Dec 2026), as [from, to]. A step tied to a weekday differs with each month's count, so then every month is its own. */
+function periods(nodes, first, last){
+  const starts = new Set([first]); let weekly = false;
+  (function walk(ns){ for (const n of ns){ if (n.week != null) weekly = true; for (const [f] of n.later || []) if (ym(f) > first && ym(f) <= last) starts.add(ym(f)); walk(n.kids || []); } })(nodes);
+  if (weekly) for (let m = first; m <= last; m = addM(m, 1)) starts.add(m);
+  const s = [...starts].sort(); return s.map((m, i) => [m, i + 1 < s.length ? addM(s[i + 1], -1) : last]);
+}
+/* Which budget accounts each box of the transfer plan pays for (KK 29 Dec 2026). A step's pays is a list of line ids, or "rest": every
+   other budgeted cost of the same owner that no step in the plan names. Lines this person can't see never arrive in D, so they can't show. */
+function paysFor(D, roots, from, to){
+  const all = [], walk = ns => ns.forEach(n => { all.push(n); walk(n.kids || []); }); walk(roots);
+  const named = new Set(all.flatMap(n => Array.isArray(n.pays) ? n.pays : [])), sum = new Map();
+  for (const b of D.budget || []) if (b[3] !== "off" && ym(b[1]) >= from && ym(b[1]) <= to) sum.set(b[0], (sum.get(b[0]) || 0) + +b[2]);
+  const out = new Map();
+  for (const n of all) if (n.pays){ const owner = n.mine ? (D.me || {}).side : "joint";
+    const ls = (D.lines || []).filter(l => l.owner === owner && !l.retired && (n.pays === "rest" ? l.dir === "out" && !l.transfer && !named.has(l.id) && sum.get(l.id) > 0 : n.pays.includes(l.id)));
+    if (ls.length) out.set(n.id, ls.sort((a, b) => String(a.code).localeCompare(String(b.code)))); }
+  return out;
+}
+
 /* The whole picture for one side. plans = one-off items (switched on ones count). */
 function build(D, side, opts = {}){
   const W = windowMonths(D.today, opts.back ?? 6, opts.ahead ?? 12);
@@ -255,15 +275,19 @@ function findRecurring(txns, today, skipLine = () => false){
 }
 
 /* Monthly transfers (KK 29 Dec 2026): a plan of how a month's pay moves through the accounts. The plan is a tree saved in the database.
-   A node has amt (a month, or each week when it has a weekday in week, 0 = Sunday), or rest: an even share of what its parent has left. later: [[month, amount]]. */
+   A node has amt (a month, or each week when it has a weekday in week, 0 = Sunday), or rest: an even share of what its parent has left. later: [[month, amount]].
+   wk marks a monthly amount that is paid out weekly: true = every week of the year, or the number of weekly payouts it covers.
+   plus: the id of a set monthly step elsewhere in the plan that lands in this same account, so its money flows on from here too. */
 const dowCount = (m, dow) => { const [y, mo] = m.split("-").map(Number); let n = 0; for (let d = new Date(Date.UTC(y, mo - 1, 1)); d.getUTCMonth() === mo - 1; d = new Date(+d + 864e5)) if (d.getUTCDay() === dow) n++; return n; };
 function flow(nodes, m){
   const at = n => { let v = n.amt; for (const [from, a] of n.later || []) if (ym(from) <= m) v = a; return v; };
-  const one = (n, total) => {
+  const spot = new Map(), walk = (ns, from) => ns.forEach(n => { spot.set(n.id, {n, from}); walk(n.kids || [], n.name); }); walk(nodes, null);
+  const one = (n, share) => {
+    const src = n.plus && spot.get(n.plus), joined = src && !src.n.rest ? {amt: at(src.n), from: src.from} : null, total = share + (joined ? joined.amt : 0);
     const fixed = (n.kids || []).map(k => k.rest ? null : at(k) * (k.week == null ? 1 : dowCount(m, k.week)));
     const used = fixed.reduce((s, v) => s + (v || 0), 0), rests = fixed.filter(v => v == null).length;
     const kids = (n.kids || []).map((k, i) => one(k, fixed[i] == null ? (total - used) / rests : fixed[i]));
-    return {...n, each: n.rest ? null : at(n), times: n.week == null ? null : dowCount(m, n.week), total, kids, gap: kids.length && !rests ? Math.round((total - used) * 100) / 100 : 0};
+    return {...n, joined, each: n.rest ? null : at(n), times: n.week == null ? null : dowCount(m, n.week), perWeek: !n.wk ? null : n.wk === true ? total * 12 / 52 : total / n.wk, total, kids, gap: kids.length && !rests ? Math.round((total - used) * 100) / 100 : 0};
   };
   return nodes.map(n => one(n, at(n) * (n.week == null ? 1 : dowCount(m, n.week))));
 }
@@ -281,6 +305,6 @@ function holding({bal, balDate, payDay, payIn, out, week, months}){
   return rows;
 }
 
-const api = {dowCount, flow, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
+const api = {dowCount, flow, periods, paysFor, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);
