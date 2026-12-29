@@ -333,10 +333,12 @@ function accountsAhead(D, tree, timing, side){
   const called = new Set(); for (const n of all){ const a = acc.get(n.acct); if (a && n.name && !called.has(a.id)){ called.add(a.id); if (n.name !== a.label){ a.bank = a.label; a.label = n.name; } } }
   for (const n of all) if (n.acct) for (const l of pays.get(n.id) || []){ if (!payers.has(l.id)) payers.set(l.id, {l, ids: []}); const p = payers.get(l.id); if (!p.ids.includes(n.acct)) p.ids.push(n.acct); }
   const lastDay = (id, m) => { const p = addM(m, -12); let best = null; for (const x of D.txns || []) if (x[5] === id && String(x[1]).slice(0, 7) === p && +x[2] < 0 && (!best || +x[2] < best[0])) best = [+x[2], +String(x[1]).slice(8, 10)]; return best ? best[1] : 1; };
+  // An account that starts later in the plan pays for nothing before then; until it does, the one that pays for the rest does (KK 30 Dec 2026)
+  const starts = new Map(all.filter(n => n.acct && !n.amt && !n.rest && (n.later || []).length).map(n => [n.acct, n.later.map(x => ym(x[0])).sort()[0]])), restOf = all.find(n => n.pays === "rest" && n.acct && !n.mine), payer = (id, m) => restOf && starts.get(id) > m ? restOf.acct : id;
   for (const {l, ids} of payers.values()){
     const rows = lineMonths(l, X, W).filter(r => r.m >= cur && r.m <= months[12]), full = rows.filter(r => r.m > cur).map(r => r.forecast), least = Math.min(...full);
-    ids.forEach((id, i) => { const part = v => ids.length === 1 ? v : i === 0 ? Math.min(v, least) : i === 1 ? Math.max(v - least, 0) : 0, vs = full.map(part), lo = Math.min(...vs), even = lo > 0 && Math.max(...vs) <= lo * 1.5;
-      for (const r of rows){ let v = part(r.m === cur ? r.left : r.forecast);
+    ids.forEach((own, i) => { const part = v => ids.length === 1 ? v : i === 0 ? Math.min(v, least) : i === 1 ? Math.max(v - least, 0) : 0, vs = full.map(part), lo = Math.min(...vs), even = lo > 0 && Math.max(...vs) <= lo * 1.5;
+      for (const r of rows){ const id = payer(own, r.m); let v = part(r.m === cur ? r.left : r.forecast);
         if (r.m === cur && v > 0){ const used = Math.min(v, spent.get(id) || 0); v -= used; if (used) spent.set(id, spent.get(id) - used); }   // pending spending is part of this month's
         if (!(v > (r.m === cur ? 1 : 0))) continue;
         if (even){ const a = r.m === cur ? today + day : at(r.m + "-01"), z = at(r.m + "-01") + (dim(r.m) - 1) * day, n = Math.round((z - a) / day) + 1; if (n > 0) for (let t = a; t <= z; t += day) put(id, t, -v / n, l.name, "spread", null, l.id); }
