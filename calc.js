@@ -371,6 +371,23 @@ function holding({bal, balDate, payDay, payIn, out, week, months}){
   return rows;
 }
 
-const api = {dowCount, flow, periods, paysFor, accountsAhead, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
+/* The transfers to make at the next pays (KK 29 Dec 2026), one entry a pay, soonest first. rows of one group happen on the same dates.
+   A step with no account of its own (someone's half) that is split further is left out: its parts are what gets moved, so the pay-day rows from a pay add up to it. */
+function nextPays(tree, timing, today){
+  const T = timing || {}, day = 864e5, at = s => Date.parse(s + "T00:00:00Z"), iso = t => new Date(t).toISOString().slice(0, 10), from = at(String(today).slice(0, 10));
+  const pay = (m, d) => { const t = at(`${m}-${String(Math.min(d, dim(m))).padStart(2, "0")}`), w = new Date(t).getUTCDay(); return t - (w === 6 ? 1 : w === 0 ? 2 : 0) * day; };
+  return (tree || []).map(r => { const d = (T.pay || {})[r.id] || 1; let m = String(today).slice(0, 7); if (pay(m, d) < from) m = addM(m, 1); const on = pay(m, d), next = pay(addM(m, 1), d), root = flow(tree, m).find(x => x.id === r.id), groups = new Map();
+    const go = (n, src) => { for (const k of n.kids){
+      if (!k.acct && k.kids.length){ go(k, src); continue; }
+      const wk = k.wk || k.week != null, w = k.week ?? (T.on || {})[k.id] ?? T.weekday ?? 3, days = [];
+      if (!wk) days.push(on); else if (typeof k.wk === "number") for (let i = 0; i < k.wk; i++) days.push(on + 7 * (k.wk < 4 ? i + 1 : i) * day); else for (let t = on; t < next; t += day) if (new Date(t).getUTCDay() === w) days.push(t);
+      const key = (wk ? "w" : "p") + days.map(iso).join(); if (!groups.has(key)) groups.set(key, {weekly: !!wk, dates: days.map(iso), rows: []});
+      groups.get(key).rows.push({id: k.id, to: k.name, from: src, amt: k.week != null ? k.each ?? k.total / k.times : k.perWeek ?? k.total - (k.joined ? k.joined.amt : 0), auto: !!k.auto, mine: !!k.mine});
+      go(k, k.name); } };
+    go(root, null);
+    return {id: r.id, name: r.name, date: iso(on), total: root.total, groups: [...groups.values()].sort((a, b) => a.weekly - b.weekly || (a.dates[0] < b.dates[0] ? -1 : 1))}; }).sort((a, b) => a.date < b.date ? -1 : 1);
+}
+
+const api = {nextPays, dowCount, flow, periods, paysFor, accountsAhead, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);

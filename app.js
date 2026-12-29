@@ -617,16 +617,14 @@ function transfers(){
         h("tbody", null, rows.map(x => h("tr", {class: x.top ? "cur" : ""}, h("td", null, `${d2(x.from)} – ${d2(x.to)}`, x.paid ? null : h("div", {class: "how"}, "from the last bank balance")), h("td", {class: "num"}, x.weeks >= 5 ? h("b", null, String(x.weeks)) : String(x.weeks)), h("td", {class: "num"}, money(x.low)), h("td", {class: "num"}, x.top ? h("span", null, h("b", null, money(x.top)), h("div", {class: "how"}, "by " + d2(x.topOn))) : "—"))))),
       h("p", {class: "how"}, `Starts from the balance of ${money2(+acct.bal)} on ${dfmt(acct.balDate)}, from PocketSmith. Pay is taken as the ${H0.payDay}th, or the Friday before a weekend.`)));
   }
-  // the list, where the amounts are changed
-  const save = (n, v) => { const mine = n.mine, src = JSON.parse(JSON.stringify(setting(mine ? "mytransfers" : "transfers"))); for (const k of ["_owner", "_by", "_at"]) delete src[k];
-    const t = pick2(mine ? src.kids : src.tree, n.id); if (!t) return; const i = (t.later || []).map(([f]) => C.ym(f) <= trMonth).lastIndexOf(true); if (i >= 0) t.later[i][1] = v; else t.amt = v; change("settingSave", {owner: mine ? D.me.side : "joint", key: mine ? "mytransfers" : "transfers", value: src}); };
-  const pick2 = (ns, id) => { for (const n of ns || []){ if (n.id === id) return n; const f = pick2(n.kids, id); if (f) return f; } return null; };
-  const weekly = (function any(ns){ return ns.some(n => n.week != null || any(n.kids)); })(roots);   // with no weekly steps, one column of monthly amounts is enough
-  const tb = h("tbody"), walk = (n, from) => { tb.append(h("tr", null, h("td", null, h("b", null, n.name), h("div", {class: "how"}, [from ? "from " + from : "comes in", n.week != null ? `every ${DAYS[n.week]}` : n.joined ? how(n) : n.when].filter(Boolean).join(" · ")), n.note ? h("div", {class: "how"}, n.note) : null),
-      h("td", {class: "num"}, n.rest ? (weekly ? "" : money(n.total)) : moneyInput(n.each, v => save(n, v))), weekly ? h("td", {class: "num"}, money(n.total)) : null, wks ? h("td", {class: "num"}, n.perWeek ? money(n.perWeek) : "") : null)); n.kids.forEach(k => walk(k, n.name)); };
-  (mineRoot ? mineRoot.kids : roots).forEach(n => walk(n, mineRoot ? "my share of pay" : null));
-  box.append(h("div", {class: "card"}, h("h2", null, "Every Step, and the Amounts"), h("p", {class: "muted"}, "Change an amount and the picture follows. Nothing here moves any money: it's the plan for transfers you set up with the bank."),
-    h("table", null, h("thead", null, h("tr", null, h("th", null, "Goes to"), h("th", {class: "num"}, weekly ? "Each Time" : "A Month"), weekly ? h("th", {class: "num"}, C.mLabel(trMonth)) : null, wks ? h("th", {class: "num"}, "A Week") : null)), tb)));
+  // what to move at the next pays (KK 29 Dec 2026, in place of the list of every step)
+  const onDay = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-AU", {weekday: "short", day: "numeric", month: "short", timeZone: "UTC"}).replace(",", ""), short = d => onDay(d).split(" ").slice(1).join(" ");
+  const next = C.nextPays(tree, plan.timing, D.today).map(p => side === "mine" ? {...p, groups: p.groups.map(g => ({...g, rows: g.rows.filter(r => r.mine)})).filter(g => g.rows.length)} : p).filter(p => p.groups.length);
+  box.append(h("div", {class: "card"}, h("h2", null, "Transfers for the Next Pays"), h("div", {class: "nextp"}, next.map(p => h("section", null,
+    h("div", {class: "nph"}, h("h3", null, p.name), h("b", null, money(side === "mine" ? p.groups.filter(g => !g.weekly).flatMap(g => g.rows).filter(r => !r.from).reduce((t, r) => t + r.amt, 0) : p.total))),
+    h("div", {class: "npd"}, `Estimated ${onDay(p.date)} ${p.date.slice(0, 4)}`),
+    p.groups.map(g => h("div", {class: "npg"}, h("div", {class: "npw"}, g.weekly ? `Each week: ${[onDay(g.dates[0]), ...g.dates.slice(1).map(short)].join(", ")}` : "On pay day"),
+      h("ul", null, g.rows.map(r => h("li", null, h("span", null, r.to, r.from || r.auto ? h("span", {class: "how"}, r.auto ? " taken by the bank" : ` from ${r.from}`) : null), h("span", {class: "num"}, money(r.amt))))))))))));
   return box;
 }
 

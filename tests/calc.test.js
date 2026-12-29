@@ -141,6 +141,12 @@ t("transfers: five weeks between pays need a top-up, paid on the Friday before a
     const four = C.accountsAhead(DD, [{id: "pay", amt: 400, name: "Pay", kids: [{id: "h", acct: "H", rest: 1, kids: [{id: "b", acct: "B", rest: 1, wk: 4}]}]}], {pay: {pay: 15}}, "joint").find(a => a.id === "B").ev.slice(0, 4).map(e => [new Date(e.t).toISOString().slice(0, 10), e.amt]);
     assert.deepEqual(four, [["2027-01-15", 100], ["2027-01-22", 100], ["2027-01-29", 100], ["2027-02-05", 100]]);
     assert.equal(c.bal, -160); assert.equal(P.find(a => a.id === "B").bal, 65); assert.ok(!c.ev.some(e => e.kind === "weekly" && e.t < Date.parse("2027-01-22"))); assert.equal(Math.round(c.ev.filter(e => e.t < Date.parse("2027-01-01")).reduce((t, e) => t + e.amt, 0)), -240); }
+  { // the next pays: dates, weekly days up to the pay after, and rows that add up to the pay
+    const N = C.nextPays([{id: "l", name: "L", amt: 1000, kids: [{id: "h", acct: 1, name: "H", rest: 1, plus: "t", kids: [{id: "c", acct: 2, name: "C", amt: 520, wk: true}, {id: "b", acct: 3, name: "B", rest: 1}]}]}, {id: "p", name: "P", amt: 500, kids: [{id: "t", name: "H", amt: 50}, {id: "k", name: "Half", rest: 1, kids: [{id: "s", acct: 4, name: "S", rest: 1, mine: true, kids: [{id: "w", acct: 5, name: "W", rest: 1, wk: 4, mine: true}]}]}]}], {pay: {l: 15, p: 8}, weekday: 3}, "2026-12-29");
+    assert.deepEqual(N.map(x => [x.id, x.date]), [["p", "2027-01-08"], ["l", "2027-01-15"]]);
+    assert.deepEqual(N[0].groups.map(g => [g.dates, g.rows.map(r => [r.to, r.from, r.amt])]), [[["2027-01-08"], [["H", null, 50], ["S", null, 450]]], [["2027-01-08", "2027-01-15", "2027-01-22", "2027-01-29"], [["W", "S", 112.5]]]]);
+    assert.deepEqual(N[1].groups.map(g => [g.dates, g.rows.map(r => [r.to, r.from, r.amt])]), [[["2027-01-15"], [["H", null, 1000], ["B", "H", 530]]], [["2027-01-20", "2027-01-27", "2027-02-03", "2027-02-10"], [["C", "H", 120]]]]);
+    assert.equal(C.nextPays([{id: "l", amt: 1, kids: []}], {pay: {l: 15}}, "2027-05-14")[0].date, "2027-05-14"); }
   const R = C.holding({bal: 250, balDate: "2027-01-05", payDay: 15, payIn: 1000, out: 240, week: 3, months: 4});
   assert.deepEqual(R.map(x => [x.from, x.to, x.weeks, x.low, x.top, x.topOn]), [["2027-01-05", "2027-01-15", 2, 0, 230, "2027-01-13"], ["2027-01-15", "2027-02-15", 4, 40, 0, null], ["2027-02-15", "2027-03-15", 4, 80, 0, null], ["2027-03-15", "2027-04-15", 5, 0, 120, "2027-04-14"]]);
   assert.equal(C.holding({bal: 0, balDate: "2027-05-01", payDay: 15, payIn: 1, out: 0, week: 3, months: 1})[0].to, "2027-05-14");
