@@ -306,7 +306,7 @@ function accountsAhead(D, tree, timing, side){
   for (const a of acc.values()){ const mine = pend.filter(p => p.id === a.id && p.d > a.balDate && !(D.txns || []).some(x => x[4] === a.id && Math.abs(+x[2] - p.amt) < 0.005 && String(x[1]).slice(0, 10) >= p.d)); if (!mine.length) continue;
     a.bal = Math.round((a.bal + mine.reduce((t, p) => t + p.amt, 0)) * 100) / 100; a.balDate = mine.map(p => p.d).sort().pop(); a.pending = mine.length;
     spent.set(a.id, mine.filter(p => p.amt < 0 && !pend.some(o => o.id !== p.id && Math.abs(o.amt + p.amt) < 0.005)).reduce((t, p) => t - p.amt, 0)); }
-  const put = (id, t, amt, what, kind) => { const a = acc.get(id); if (!a) return; a.planned = true; if (amt && t <= end && t >= today && !(t === today && a.balDate === D.today)) a.ev.push({t, amt, what, kind}); };
+  const put = (id, t, amt, what, kind, other) => { const a = acc.get(id); if (!a) return; a.planned = true; if (amt && t <= end && t >= today && !(t === today && a.balDate === D.today)) a.ev.push({t, amt, what, kind, other}); };
   const firstM = months[1];
   for (const m of months){
     const roots = flow(tree, m < firstM ? firstM : m);
@@ -316,7 +316,7 @@ function accountsAhead(D, tree, timing, side){
       else if (n.wk){ if (pay >= today) for (let i = 0; i < n.wk; i++) days.push(pay + 7 * (n.wk < 4 ? i + 1 : i) * day); }   // the plan starts with the next pay; a whole month's weeks start on pay day
       else days.push(n.day && pay >= today ? payDate(m, n.day) : pay);   // a card the bank clears on its own due date, after pay day
       const each = n.week != null ? n.total / n.times : n.wk ? n.perWeek : inn, kind = n.wk || n.week != null ? "weekly" : "monthly";
-      if (from !== to) for (const t of days){ if (from) put(from, t, -each, n.name, kind); if (to) put(to, t, each, "From " + (fromName || "pay"), kind); }
+      if (from !== to) for (const t of days){ if (from) put(from, t, -each, n.name, kind, to); if (to) put(to, t, each, "From " + (fromName || "pay"), kind, from); }
       n.kids.forEach(k => go(k, to || null, n.name, pay));
     };
     roots.forEach(r => go(r, null, null, payDate(m, (T.pay || {})[r.id] || 1)));
@@ -359,6 +359,14 @@ function accountsAhead(D, tree, timing, side){
   for (const a of seen) if (a.state === "short"){ const ok = seen.filter(o => o !== a && o.owner === a.owner && o.planned && o.state === "ok" && o.role !== "card" && o.role !== "loan" && o.low.bal + a.low.bal >= 0).sort((x, y) => y.low.bal - x.low.bal)[0]; a.cover = ok ? {label: ok.label, left: ok.low.bal + a.low.bal} : null; }
   return seen;
 }
+/* Several accounts as one (KK 29 Dec 2026, no account picked): balances added up, card debt taken off, and money moving between them left out because it cancels. */
+function accountsTogether(list, today){
+  const on = list.filter(a => a.planned), ids = new Set(on.map(a => a.id)), day = 864e5, iso = t => new Date(t).toISOString().slice(0, 10), t0 = Date.parse(String(today).slice(0, 10) + "T00:00:00Z");
+  const ev = on.flatMap(a => a.ev.filter(e => !ids.has(e.other)).map(e => ({...e, label: a.label}))).sort((x, y) => x.t - y.t || y.amt - x.amt), bal = on.reduce((t, a) => t + a.bal, 0);
+  let b = bal, i = 0; const series = [], low = {d: iso(t0), bal: Math.round(bal * 100) / 100};
+  for (let n = 0; n < Math.max(0, ...on.map(a => a.series.length)); n++){ const t = t0 + n * day; while (i < ev.length && ev[i].t <= t){ b += ev[i].amt; ev[i].bal = b; i++; } const r = Math.round(b * 100) / 100; series.push([iso(t), r]); if (r < low.bal - 0.005) Object.assign(low, {d: iso(t), bal: r}); }
+  return {id: null, label: "All Accounts", bal, series, low, ev, n: on.length, cards: on.some(a => a.role === "card" || a.role === "loan")};
+}
 const dim = m => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).getUTCDate(); };
 /* The account the weekly money sits in: one pay in, a set amount out every week. Some gaps between pays hold five weeks, so it can run short.
    Pay lands on a set day, or the Friday before when that is a weekend. Returns one row a pay gap with the top-up that keeps it from going below zero. */
@@ -391,6 +399,6 @@ function nextPays(tree, timing, today){
     return {id: r.id, name: r.name, date: iso(on), total: root.total, groups: [...groups.values()].sort((a, b) => a.weekly - b.weekly || (a.dates[0] < b.dates[0] ? -1 : 1))}; }).sort((a, b) => a.date < b.date ? -1 : 1);
 }
 
-const api = {nextPays, dowCount, flow, periods, paysFor, accountsAhead, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
+const api = {nextPays, dowCount, flow, periods, paysFor, accountsAhead, accountsTogether, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);

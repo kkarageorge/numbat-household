@@ -525,7 +525,7 @@ function accounts(){
   // bold is for headings and things to do, red only for the balance that goes below zero, grey shading only for the picked row. The rest is in the card below.
   const todo = a => a.state === "short" ? `Move in ${money(-a.low.bal)} ${a.first.d === D.today ? "now" : "before " + dfmt(a.first.d)}` : a.state === "drift" ? `Spends ${money(-a.drift)} a month more than it gets` : a.state === "growing" ? `Owes ${money(-a.drift)} more each month` : null;
   const note = a => todo(a) ? h("b", null, todo(a)) : a.state === "none" ? "Not in the plan" : h("span", {role: "img", "aria-label": "Fine"}, "✓");
-  const sel = list.find(a => String(a.id) === route.q.a) || bad[0] || list.find(a => a.planned), pick = a => go("accounts", {a: String(a.id)});
+  const sel = list.find(a => a.planned && String(a.id) === route.q.a), pick = a => go("accounts", a === sel ? {} : {a: String(a.id)});   // nothing picked on arrival: the chart is all accounts together; a second click goes back to that (KK 29 Dec 2026)
   const idle = list.some(a => a.planned) ? list.filter(a => !a.planned) : [], shown = idleOpen ? list : list.filter(a => !idle.includes(a));   // accounts outside the plan stay out of the way (KK 29 Dec 2026)
   const row = a => h("tr", {class: (a === sel ? "picked" : "") + (a.planned ? " can" : ""), onclick: a.planned ? () => pick(a) : null}, h("td", null, a.planned ? h("button", {type: "button", class: "lnk", "aria-pressed": String(a === sel)}, a.label) : a.label, h("div", {class: "onph"}, note(a))),
     h("td", {class: "num"}, money(a.bal)), h("td", {class: "num" + (a.state === "short" || a.state === "drift" ? " neg" : "")}, a.planned ? money(a.low.bal) : ""), h("td", {class: "num wide"}, a.planned ? dfmt(a.low.d) : ""), h("td", {class: "wide chk"}, note(a)));
@@ -535,7 +535,9 @@ function accounts(){
     idle.length ? h("button", {type: "button", class: "btn", style: "margin-top:12px", "aria-expanded": String(idleOpen), onclick: () => { idleOpen = !idleOpen; render(); }}, idleOpen ? "Hide accounts not in the plan" : `Show ${idle.length} account${idle.length === 1 ? "" : "s"} not in the plan`) : null));
   if (sel){ const why = (sel.why || []).map(x => x.n > 1 ? `${x.n} × ${x.what}` : x.what).join(", ");
     const facts = [`Balance as at ${dfmt(sel.balDate)}${sel.bank ? `, from ${sel.bank} at the bank` : ""}.`, why ? `It runs short because of ${why}.` : "", sel.state === "short" && isFinite(sel.extra) && sel.extra < -sel.low.bal ? `Sending ${money(sel.extra)} more each month would also cover it.` : "", sel.cover ? `${sel.cover.label} has enough to cover it.` : ""].filter(Boolean).join(" ");
-    box.append(h("div", {class: "card chart acctd"}, h("h2", null, `${sel.label}, Next 12 Months`), h("p", null, facts), aheadChart(sel), movesTable(sel))); }
+    box.append(h("div", {class: "card chart acctd"}, h("div", {class: "acchd"}, h("h2", null, `${sel.label}, Next 12 Months`), h("button", {type: "button", class: "btn", onclick: () => go("accounts", {})}, "Show all accounts")), h("p", null, facts), aheadChart(sel), movesTable(sel))); }
+  else if (n){ const all = C.accountsTogether(list, D.today);
+    box.append(h("div", {class: "card chart acctd"}, h("h2", null, "All Accounts, Next 12 Months"), h("p", null, `The ${n} accounts above added together${all.cards ? ", less what is owed on the card" : ""}. Transfers between them cancel out, so they are left out.`), aheadChart(all), movesTable(all))); }
   box.append(h("p", {class: "how acctd"}, "Uneven bills are put on the day they were paid last year, or on the 1st if there wasn't one. Everyday spending is spread evenly over the month. Pay is taken on its usual day, or the Friday before a weekend."));
   return box;
 }
@@ -554,8 +556,8 @@ let movesAll = false;
 function movesTable(a){
   const ev = a.ev.filter(e => e.kind !== "spread"), show = movesAll ? ev : ev.slice(0, 10), spread = a.ev.filter(e => e.kind === "spread").reduce((t, e) => t - e.amt, 0) / 12;
   const iso = t => new Date(t).toISOString().slice(0, 10);
-  return h("div", {style: "margin-top:16px"}, h("h3", null, "What Comes Next"), h("div", {class: "tbl-scroll"}, h("table", null, h("thead", null, h("tr", null, h("th", null, "Date"), h("th", null, "What"), h("th", {class: "num"}, "Amount"), h("th", {class: "num"}, "Balance After"))),
-    h("tbody", null, show.map(e => h("tr", null, h("td", null, dfmt(iso(e.t))), h("td", null, e.what), h("td", {class: "num"}, money(e.amt)), h("td", {class: "num" + (e.bal < 0 && a.role !== "card" ? " neg" : "")}, money(e.bal))))))),
+  return h("div", {style: "margin-top:16px"}, h("h3", null, "What Comes Next"), h("div", {class: "tbl-scroll"}, h("table", null, h("thead", null, h("tr", null, h("th", null, "Date"), h("th", null, "What"), a.n ? h("th", {class: "wide"}, "Account") : null, h("th", {class: "num"}, "Debit"), h("th", {class: "num"}, "Credit"), h("th", {class: "num"}, "Balance After"))),
+    h("tbody", null, show.map(e => h("tr", null, h("td", null, dfmt(iso(e.t))), h("td", null, e.what), a.n ? h("td", {class: "wide"}, e.label) : null, h("td", {class: "num"}, e.amt < 0 ? money(-e.amt) : ""), h("td", {class: "num"}, e.amt > 0 ? money(e.amt) : ""), h("td", {class: "num" + (e.bal < 0 && a.role !== "card" ? " neg" : "")}, money(e.bal))))))),
     spread > 1 ? h("p", {class: "how"}, `Everyday spending of about ${money(spread)} a month also comes out, a little each day.`) : null,
     ev.length > 10 ? h("button", {type: "button", class: "btn", style: "margin-top:12px", onclick: () => { movesAll = !movesAll; render(); }}, movesAll ? "Show fewer" : `Show all ${ev.length}`) : null);
 }
