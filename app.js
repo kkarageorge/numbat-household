@@ -215,7 +215,7 @@ const KIND = {decided: "Decided", known: "Bill", run_rate: "Run rate", off: "Off
 const moved = l => l.transfer && !l.counts;
 const lname = l => (l.code ? l.code + " " : "") + l.name;
 /* Three check buttons on every account, in place of Mark reviewed; each press records a new date and a History entry (KK 29 Dec 2026). The names come from the database; a transfer has no forecast, so it has no forecast button. */
-const checkList = l => (setting("checks").list || [["actuals", "Actuals verified"], ["forecast", "Forecast verified"], ["partner", "Agreed together"]]).filter(([k]) => k !== "forecast" || !moved(l));
+const checkList = l => (setting("checks").list || [["actuals", "Actuals verified"], ["forecast", "Forecast verified"], ["partner", "Agreed together"]]).filter(([k]) => (k !== "forecast" || !moved(l)) && (k !== "partner" || l.owner === "joint"));   // only joint accounts need agreeing (KK 29 Dec 2026)
 const checkOf = (l, k) => (l.checks || {})[k] || {on: false};
 const CHECK_ICON = {actuals: "M7 4h10v16l-2.5-2-2.5 2-2.5-2L7 20zM10 8.5h4M10 12.5h4", forecast: "M5 5v14h14M8.5 14.5l3.5-4 2.5 2.5L19 7.5", partner: "M9 11.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19c0-3.5 2.5-5 5.500-5s5.500 1.500 5.500 5M16 11.500a2.700 2.700 0 1 0-1-5.200M17 14.200c2.300.400 3.700 2 3.700 4.800"};
 /* One icon per check: a solid tile is done, a dashed one needs another look because the forecast has changed, a plain outline is not done. */
@@ -283,7 +283,7 @@ function budget(){
       xs.forEach(l => list.append(lineBtn(l)));
     }
   }
-  list.append(h("div", {class: "key"}, h("div", {class: "kr"}, (setting("checks").list || []).map(([k, name]) => h("span", null, checkIcon(k, {on: true}), name))),
+  list.append(h("div", {class: "key"}, h("div", {class: "kr"}, (setting("checks").list || []).filter(([k]) => k !== "partner" || owners.includes("joint")).map(([k, name]) => h("span", null, checkIcon(k, {on: true}), name))),
     h("div", {class: "kr"}, h("span", null, checkIcon("actuals", {}), "Not yet"), h("span", null, checkIcon("forecast", {on: true, stale: true}), "Forecast changed since"))));
   list.append(h("div", {style: "padding:12px 8px"}, h("button", {class: "btn", onclick: addLine}, "+ Add a line"), " ",
     h("button", {class: "btn quiet", onclick: () => go("budget", Object.assign({}, route.q, {retired: route.q.retired ? "" : "1"}))}, route.q.retired ? "Hide retired lines" : "Show retired lines")));
@@ -311,8 +311,8 @@ function transferDetail(l){
   const c = h("div", {class: "card"}), tw = l.twin != null && linesById().get(l.twin), next = l.rows.find(r => r.m === C.addM(B.W.cur, 1));
   c.append(h("button", {class: "btn quiet back", onclick: () => go("budget")}, "‹ Back"),
     h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name),
-    h("div", {class: "muted", style: "font-size:13px"}, `Transfer ${l.dir === "in" ? "in" : "out"} · ${ownerLabel(l.owner)} · no forecast`), checkBoxes(l),
-    h("div", {class: "tiles", style: "grid-template-columns:1fr"}, tile("Last 12 months", money(C.register(D, l).total), l.dir === "in" ? "moved in" : "moved out")),
+    h("div", {class: "muted", style: "font-size:13px"}, `Transfer ${l.dir === "in" ? "in" : "out"} · ${ownerLabel(l.owner)} · no forecast`),
+    h("div", {class: "tiles", style: "grid-template-columns:1fr"}, tile("Last 12 months", money(C.register(D, l).total), l.dir === "in" ? "moved in" : "moved out")), checkBoxes(l),
     h("p", {class: "muted xfernote"}, "Money moving between accounts, so it isn't income or spending and no Budget total counts it.",
       tw ? h("span", null, " The other half is ", h("b", null, lname(tw)), ` on ${ownerLabel(tw.owner)}.`) : null,
       next && next.forecast ? ` The cash balance chart on Overview assumes about ${money(next.forecast)} a month keeps moving.` : null));
@@ -329,14 +329,14 @@ function lineDetail(l){
   c.append(h("button", {class: "btn quiet back", onclick: () => go("budget")}, "‹ Back"),
     h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name),
     h("div", {class: "muted", style: "font-size:13px"}, `${l.dir === "in" ? "Cash Inflow" : "Cash Outflow"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`),
-    checkBoxes(l),
     h("div", {class: "tiles three"},
-      tile("Last 12 months", money(was), l.dir === "in" ? "came in" : "actually spent"),
       tile("Next 12 months", money(l.next12), `forecast, ${C.mLabel(C.addM(B.W.cur, 1))} – ${C.mLabel(C.addM(B.W.cur, 12))}`),
-      tile("Difference", diff ? money(Math.abs(diff)) : "None", diff ? `forecast is ${diff > 0 ? "higher" : "lower"} than last year` : "forecast matches last year")));
+      tile("Last 12 months", money(was), l.dir === "in" ? "came in" : "actually spent"),
+      tile("Difference", diff ? money(Math.abs(diff)) : "None", diff ? `forecast is ${diff > 0 ? "higher" : "lower"} than last year` : "forecast matches last year")),
+    checkBoxes(l));
   // Months on the left and the reasons beside them, so the width is used; on a narrow screen the reason sits straight under the months (red team, KK 29 Dec 2026)
   const n = C.register(D, l).rows.length, jump = n ? h("button", {type: "button", class: "btn quiet", onclick: () => c.querySelector(".register").scrollIntoView({block: "start"})}, `See ${n === 1 ? "the transaction" : `the ${n} transactions`} ↓`) : null;
-  c.append(h("div", {class: "two"}, h("div", null, monthTable(l), bulkSet(l)),
+  c.append(h("div", {class: "two"}, h("div", null, h("h3", null, "Month by month"), monthTable(l), bulkSet(l)),
     h("div", null, h("h3", null, "Why this forecast"), rte(l.rat || "", v => { if ((v || "") !== (l.rat || "")) change("save", {line: l.id, months: [], rat: v}); }),
       (setting("allowance").showOn || []).includes(l.key) ? allowanceBox() : null, historyBox(l), h("details", null, h("summary", null, "Change this line"), lineEdit(l)), jump)));
   c.append(registerBox(l));
@@ -366,7 +366,7 @@ let regLine = null, regLimit = 50, regOpen = null;   // regOpen: the transaction
 function registerBox(l){
   if (regLine !== l.id){ regLine = l.id; regLimit = 50; regOpen = null; }
   const R = C.register(D, l), n = R.rows.length, owners = C.sideOwners(side, D.me.side);
-  const box = h("div", {class: "register"}, h("h3", {style: "margin-top:20px"}, "Transactions, last 12 months"),
+  const box = h("div", {class: "register"}, h("h3", null, "Transactions, last 12 months"),
     h("p", {class: "muted"}, n ? `${n} transaction${n === 1 ? "" : "s"} · ${money2(R.total)} ${l.dir === "in" ? "in" : "spent"} · since ${dfmt(R.from)}` : `Nothing has been sorted to this line since ${dfmt(R.from)}.`));
   if (!n) return box;
   const visLines = D.lines.filter(x => owners.includes(x.owner)).sort((a, b) => a.name.localeCompare(b.name));
