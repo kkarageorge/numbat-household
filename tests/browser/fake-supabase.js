@@ -12,7 +12,7 @@
     [9,"joint","out","Loan","Mortgage interest",false,"j_mort_int"],[10,"joint","out","Other","Not sorted yet",true,"j_unsorted"],
     [11,"joint","out","Fun","Eating out with a very long line name that goes on",true,null],
     [21,"kk","in","Transfers","From joint",true,"k_from_joint"],[24,"kk","in","Income","Salary A, my share",true,"k_share"],[22,"kk","out","Fun","Hobby shop",true,null],[23,"kk","out","Other","Not sorted yet",true,"k_unsorted"]
-  ].filter(l => WHO === "kk" || l[1] === "joint").map(([id, owner, dir, grp, name, inCash, key]) => ({id, code: (owner === "joint" ? "J" : "M") + (100 + id * 5), owner, dir, grp, name, transfer: [7, 8, 21, 24].includes(id), counts: id === 24, twin: WHO !== "kk" ? null : id === 8 ? 21 : id === 21 || id === 24 ? 8 : null, essential: false, inCash, key, retired: false, rat: id === 4 ? "- Average of the last year\n  - higher at Christmas\n**Check in March**" : null, reviewedAt: id === 4 ? "2026-12-01T00:00:00Z" : null, reviewedBy: id === 4 ? "Test" : null}));
+  ].filter(l => WHO === "kk" || l[1] === "joint").map(([id, owner, dir, grp, name, inCash, key]) => ({id, code: (owner === "joint" ? "J" : "M") + (100 + id * 5), owner, dir, grp, name, transfer: [7, 8, 21, 24].includes(id), counts: id === 24, twin: WHO !== "kk" ? null : id === 8 ? 21 : id === 21 || id === 24 ? 8 : null, essential: false, inCash, key, retired: false, rat: id === 4 ? "- Average of the last year\n  - higher at Christmas\n**Check in March**" : null, checks: id === 4 ? {actuals: {on: true, at: "2026-12-01T00:00:00Z", by: "Test", stale: false}, forecast: {on: true, at: "2026-12-01T00:00:00Z", by: "Test", stale: true}} : null}));
   const amt = {1: 10000, 2: 9000, 3: 3200, 4: 1400, 7: 3000, 8: 3000, 9: 1900, 11: 400, 21: 3000, 22: 150, 24: 500};
   const DETAILS = tx => { if (WHO !== "kk") return []; const c = tx.filter(t => t[5] === 4 && t[6] === "rule");   // made up
     return [[c[0][0], "Two blue teapots and a kettle (order TEST-1)", "gmail", true, "https://mail.example.com/1"], [c[1][0], "Garden hose", "outlook", false, null], [c[2][0], "Bad link", "gmail", true, "javascript:alert(1)"]]; };
@@ -54,9 +54,11 @@
       bGross: [90000, 100000, 110000, 125000, 135000, 145000, 150000, 185000, 195000, 340000], stages: ["Stage 1","Stage 2","Stage 3","Stage 4","Stage 5","Stage 6","Stage 7","Stage 8","Stage 9","Top"],
       child: "Kid", school: {now: 12000, switchYear: 2031, primary: 25000, secondary: 35000, year0: 2027, end: 2038}, people: {a: "Alex", b: "Bea"}, bizName: "Business",
       plan: [[2027, 410000], [2030, 370000], [2034, 120000], [2036, 0]], _by: "Set up", _at: ymd(today)}};
+  const history = [{l: 4, at: "2026-12-01T03:00:00Z", by: "Test", action: "Changed 1 month", total: 16800, rat: null}];
+  settings.checks = {list: [["actuals", "Actuals verified"], ["forecast", "Forecast verified"], ["partner", "Agreed with Bea"]]};
   window.__calls = [];
   function load(){ return {me: {name: WHO === "kk" ? "Alex" : "Bea", side: WHO, email: WHO + "@example.invalid"}, today: ymd(today), synced: new Date(today - 3600e3).toISOString(),
-    accounts, lines, budget, actuals, txns, details: DETAILS(txns), pending: [[9999, ymd(today), -12.5, "PENDING CAFE", 101]], plans, history: [{l: 4, at: "2026-12-01T03:00:00Z", by: "Test", action: "Changed 1 month", total: 16800, rat: null}], settings, stalePending: 0}; }
+    accounts, lines, budget, actuals, txns, details: DETAILS(txns), pending: [[9999, ymd(today), -12.5, "PENDING CAFE", 101]], plans, history, settings, stalePending: 0}; }
   window.supabase = {createClient(){ const subs = []; return {
     auth: {onAuthStateChange(f){ setTimeout(() => f("INITIAL_SESSION", {user: {email: WHO + "@example.invalid"}}), 10); return {data: {subscription: {unsubscribe(){}}}}; },
       getSession: async () => ({data: {session: {}}}), refreshSession: async () => ({}), signOut: async () => ({}), signInWithOtp: async () => ({})},
@@ -64,6 +66,7 @@
       if (fn === "hh_load" || fn === "hh_test") return {data: load(), error: null};
       if (fn === "hh_plan_save"){ const p = args.p; const i = plans.findIndex(x => x.id === p.id); const row = Object.assign({}, p, {id: p.id || "p" + Date.now()}); if (i >= 0) plans[i] = row; else plans.push(row); }
       if (fn === "hh_setting_save"){ settings[args.p.key] = Object.assign({}, args.p.value); }
+      if (fn === "hh_check_save"){ const p = args.p, l = lines.find(x => x.id === p.line), o = (l.checks = l.checks || {})[p.kind] || {}, at = new Date().toISOString(); l.checks[p.kind] = p.on ? {on: true, at, by: "Alex", stale: false} : Object.assign(o, {on: false, stale: false}); history.unshift({l: p.line, at, by: "Alex", action: (p.on ? "Checked: " : "Cleared: ") + p.kind, total: 0, rat: null}); }
       if (fn === "hh_save"){ for (const mm of args.p.months){ const b = budget.find(x => x[0] === args.p.line && x[1] === mm.m); if (b){ b[2] = mm.amount; b[3] = mm.kind; } } }
       return {data: {ok: true}, error: null}; }}; }};
 })();

@@ -43,11 +43,16 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   const rat = await pg.evaluate(() => window.__calls.filter(c => c[0] === "hh_save" && "rat" in c[1].p).map(c => c[1].p.rat));
   console.log("rationale saved as:", JSON.stringify(rat));
   { const bad = m => { fails++; console.log("MONTHS:", m); }, trs = () => pg.locator(".detail table").first().locator("tbody tr").allTextContents();
-    const r0 = await trs(); if (r0.length !== 15 || !/^▸ Earlier months/.test(r0[0]) || !/^Next 12 months/.test(r0[14])) bad(JSON.stringify(r0));
+    const r0 = await trs(); if (r0.length !== 15 || !/^▸ \w+ \d+ – /.test(r0[0]) || !/^Next 12 months/.test(r0[14])) bad(JSON.stringify(r0));
     if (r0.some(x => /FY\d/.test(x))) bad("financial years still showing");
     const tile = await pg.locator(".detail .tile:has-text('Next 12 months') .val").textContent(), tot = await pg.locator(".detail tr.tot td").nth(1).textContent(), side = await pg.locator(".list button.ln[aria-current=true] .num").textContent();
     if (tile !== tot || tile !== side) bad(`tile ${tile}, total ${tot} and list ${side} differ`);
     await pg.click(".foldrow"); if ((await trs()).length !== 21) bad("earlier months did not open"); await pg.click(".foldrow"); console.log("months: 12 ahead open, earlier folded, totals agree"); }
+  { const bad = m => { fails++; console.log("CHECKS:", m); }, box = k => pg.locator(`.check:has([data-check=${k}])`), mark = () => pg.locator(".list button.ln[aria-current=true] .mark").textContent();
+    if (await pg.locator(".check").count() !== 3 || !/Not yet/.test(await box("partner").textContent()) || !/changed since/.test(await box("forecast").textContent()) || await mark() !== "2/3") bad("start " + await mark());
+    await pg.locator("[data-check=partner]").click(); await pg.waitForTimeout(300); if (!/Last .* by Alex/.test(await box("partner").textContent()) || await mark() !== "✓") bad("tick not shown"); await pg.screenshot({path: `${out}/checks.png`});
+    await pg.locator("[data-check=partner]").click(); await pg.waitForTimeout(300); await box("partner").locator(".clear").click(); await pg.waitForTimeout(300); if (!/Cleared. Last .* by Alex/.test(await box("partner").textContent()) || await mark() !== "2/3") bad("untick loses the last tick");
+    if (await pg.evaluate(() => window.__calls.filter(c => c[0] === "hh_check_save").length) !== 3) bad("calls"); await pg.locator(".hist summary").click(); if (!/Cleared: partner.*Checked: partner.*Checked: partner/s.test(await pg.textContent(".hist"))) bad("not in the history"); else console.log("checks: press, press again, clear, last time and history work"); }
   { const bad = m => { fails++; console.log("ACTUALS:", m); }, cur = () => pg.locator(".list button.ln[aria-current=true] .num").textContent(), tile = n => pg.locator(`.detail .tile:has-text('${n}') .val`).textContent();
     const sub = () => pg.locator(".list .own-sub").first().textContent();
     await pg.click(".modes button:has-text('Actuals')"); if (await cur() !== await tile("Last 12 months") || !/^last 12 months/.test(await sub())) bad("list does not show the last 12 months");

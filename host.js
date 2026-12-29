@@ -42,6 +42,7 @@ const api = {
   },
   save: a => api.write("save", "hh_save", a),
   review: a => api.write("review", "hh_mark_reviewed", a),
+  check: a => api.write("check", "hh_check_save", a),
   setLine: a => api.write("setLine", "hh_set_line", a),
   splitSave: a => api.write("splitSave", "hh_split_save", a),
   detailSave: a => api.write("detailSave", "hh_detail_save", a),

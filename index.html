@@ -169,9 +169,32 @@ tr.total td{font-weight:700}
 .scacts input{min-width:200px}
 h2.sec{font-size:18px;margin:28px 0 10px}
 .switch:disabled{opacity:.55;cursor:default}
-.detail-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
-.reviewed{font-size:13px;color:var(--muted)}
-.reviewed.unrev{color:var(--accent);font-weight:700}
+/* check buttons on each account */
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px 12px;margin:12px 0}
+.check>.btn{width:100%;min-height:40px;text-align:left}
+.check>.btn:hover{background:var(--cell)}
+.check.on>.btn{border-color:var(--ok);font-weight:700}
+.check .ck{display:inline-block;width:22px;color:var(--muted)}
+.check.on .ck{color:var(--ok)}
+.check .how{padding:2px 4px 0}
+.check .clear{font-size:12px;min-height:28px;padding:0 6px}
+.check .changed{color:var(--late);font-weight:700}
+@media (max-width:900px){.check .clear{min-height:40px}}
+.list .mark{font-size:12px;font-weight:400;color:var(--muted);margin-left:6px;white-space:nowrap}
+.list .mark .todo{margin-left:0}
+.list .mark.full{color:var(--ok);font-weight:700}
+/* line detail: one strip of figures, months beside the reasons */
+.detail .tiles{gap:0;margin:12px 0 16px;background:var(--cell);border-radius:8px}
+.detail .tile{background:none;box-shadow:none;border-radius:0;padding:8px 12px}
+.detail .tile+.tile{border-left:1px solid var(--line)}
+.detail .tile .val{font-size:20px;margin:0}
+.tiles.three{grid-template-columns:repeat(3,1fr)}
+.two>*{min-width:0}
+.two .zero,.two .zero input{color:var(--muted)}
+.hist th,.hist td{font-size:13px}
+.two>div+div>h3{margin-top:16px}
+@media (min-width:1200px){.two{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:24px;align-items:start}.two>div+div>h3{margin-top:4px}.two .rte{min-height:140px}}
+@media (min-width:901px){.two input.money{min-height:30px;padding:3px 8px}.two .foldrow{min-height:30px;padding:0}.two td{padding-top:3px;padding-bottom:3px}}
 .rte-bar{display:flex;gap:4px;margin:8px 0 4px}
 .rte{min-height:80px;border:1px solid var(--line);border-radius:6px;padding:8px 12px;background:var(--card)}
 .rte ul{margin:0;padding-left:20px}
