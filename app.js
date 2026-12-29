@@ -579,22 +579,32 @@ function aheadMonths(a, mon, only, days){
   const every = C.monthRows(a), one = every.findIndex(r => r.m === mon), M = one < 0 ? every : [every[one]], L = one < 0 ? C.monthLines(a) : C.monthLines(a).map(l => ({...l, v: [l.v[one]]})).filter(l => l.v[0] >= 0.5).sort((x, y) => y.v[0] - x.v[0]);
   const red = v => "num" + (v <= -1 && a.role !== "card" ? " neg" : ""), some = v => v >= 0.5 ? money(v) : "";
   // Money In / Money Out, then Joint / Mine when both are there, then the same categories in the same order as Actuals & Forecasts (KK 29 Dec 2026).
-  // Each level looks different (KK 29 Dec 2026: "i dont like the visual hierachy in this table"): Money In / Out a grey band, Joint / Mine its own tint,
-  // an open category bold, forecasts plain and set in past their heading. Categories start closed, the levels above start open; what was opened stays open from account to account.
+  // Plain by default (KK 29 Dec 2026, after a boxed and banded version: "this is so bad"): space and indents show the levels, one line heads each section,
+  // and Closing Balance is the only bold row. Categories start closed, the levels above start open; what was opened stays open from account to account.
   const lines = linesById(), info = l => lines.get(l.line) || {}, folds = [], isOpen = (k, start) => gridFold.has(k) ? gridFold.get(k) : start, add = (ls, i) => ls.reduce((t, l) => t + l.v[i], 0);
   const row = (depth, cls, label, vals) => h("tr", {class: cls}, h("td", {class: "d" + depth, title: typeof label === "string" ? label : null}, label), vals.map(v => h("td", {class: "num"}, v)));
-  const fold = (k, start, depth, cls, name, ls, kids) => { folds.push(k); const o = isOpen(k, start); return [row(depth, cls || (o ? "sub" : null), h("button", {type: "button", class: "foldrow", "aria-expanded": String(o), title: name, onclick: () => { gridFold.set(k, !o); render(); }}, h("span", {class: "car", "aria-hidden": "true"}, o ? "▾" : "▸"), name), M.map((_, i) => cls && cls.startsWith("mb") ? money(add(ls, i)) : some(add(ls, i)))), kids().flat()].slice(0, o ? 2 : 1).flat(); };
+  const fold = (k, start, depth, cls, name, ls, kids) => { folds.push(k); const o = isOpen(k, start); return [row(depth, cls, h("button", {type: "button", class: "foldrow", "aria-expanded": String(o), title: name, onclick: () => { gridFold.set(k, !o); render(); }}, h("span", {class: "car", "aria-hidden": "true"}, o ? "▾" : "▸"), name), M.map((_, i) => cls ? money(add(ls, i)) : some(add(ls, i)))), kids().flat()].slice(0, o ? 2 : 1).flat(); };
   const leaf = (depth, ls) => [...ls].sort((x, y) => String(x.what).localeCompare(String(y.what), "en", {numeric: true})).map(l => row(depth, "leaf", lineLink(l.line, l.what), l.v.map(some)));
   const cats = (key, ls, depth, o) => { const want = setting(o === "joint" ? "orderjoint" : "ordermine").out || [], at = g => { const i = want.indexOf(g); return g === "Transfers" ? 1e6 : i < 0 ? want.length : i; }, gs = [...new Set(ls.map(l => info(l).grp || "Transfers"))].sort((x, y) => at(x) - at(y) || x.localeCompare(y));
     return gs.length < 2 ? leaf(depth, ls) : gs.map(g => { const gl = ls.filter(l => (info(l).grp || "Transfers") === g); return fold(`${key}:${g}`, false, depth, null, g, gl, () => leaf(depth + 1, gl)); }).flat(); };
-  const part = (dir, name) => { const ls = L.filter(l => l.dir === dir), own = l => info(l).owner || a.owner || "joint", os = [...new Set(ls.map(own))].sort((x, y) => (x === "joint" ? 0 : 1) - (y === "joint" ? 0 : 1));
-    return fold(dir, true, 0, "mb", name, ls, () => dir === "in" ? leaf(1, ls) : os.length < 2 ? cats(`${dir}:${os[0]}`, ls, 1, os[0]) : os.map(o => { const ol = ls.filter(l => own(l) === o); return fold(`${dir}:${o}`, true, 1, o === "joint" ? "mb b0" : "mb b1", ownerLabel(o), ol, () => cats(`${dir}:${o}`, ol, 2, o)); }).flat()); };
-  const body = [...part("in", "Money In"), ...part("out", "Money Out")], shut = folds.some(k => !isOpen(k, !/:.*:/.test(k)));
-  const every2 = h("button", {type: "button", class: "btn", onclick: () => { folds.forEach(k => gridFold.set(k, shut || !/:.*:/.test(k))); render(); }}, shut ? "Expand all" : "Collapse all");
-  return h("div", {style: "margin-top:16px"}, h("div", {class: "acchd bymhd" + (one < 0 ? "" : " one")}, h("h3", null, one < 0 ? "Month by Month" : mLong(mon)), h("div", {class: "accbt"}, every2, one < 0 ? null : h("button", {type: "button", class: "btn", onclick: () => only(mon)}, "Show all months"))),
-    h("div", {class: "tbl-scroll"}, h("table", {class: "mx bymonth" + (one < 0 ? "" : " one")}, h("thead", null, h("tr", null, h("th", null, ""), M.map(r => h("th", {class: "num"}, h("a", {href: location.hash, title: "Show the days", onclick: ev => { ev.preventDefault(); days(r.m); }}, C.mLabel(r.m)))))),
-    h("tbody", null, h("tr", {class: "total"}, h("td", null, "Opening Balance"), M.map(r => h("td", {class: red(r.open)}, money(r.open)))), ...body,
-      h("tr", {class: "total"}, h("td", null, "Closing Balance"), M.map(r => h("td", {class: red(r.end)}, money(r.end))))))));
+  // In a single month the section has its own heading, so its rows start at the left edge
+  const rows = (dir, ls, depth) => { const own = l => info(l).owner || a.owner || "joint", os = [...new Set(ls.map(own))].sort((x, y) => (x === "joint" ? 0 : 1) - (y === "joint" ? 0 : 1));
+    return dir === "in" ? leaf(depth, ls) : os.length < 2 ? cats(`${dir}:${os[0]}`, ls, depth, os[0]) : os.map(o => { const ol = ls.filter(l => own(l) === o); return fold(`${dir}:${o}`, true, depth, "own", ownerLabel(o), ol, () => cats(`${dir}:${o}`, ol, depth + 1, o)); }).flat(); };
+  const side = dir => L.filter(l => l.dir === dir), all = (dir, name) => fold(dir, true, 0, "sec", name, side(dir), () => rows(dir, side(dir), 1));
+  const inn = one < 0 ? all("in", "Money In") : rows("in", side("in"), 0), out = one < 0 ? all("out", "Money Out") : rows("out", side("out"), 0), shut = folds.some(k => !isOpen(k, !/:.*:/.test(k)));
+  const btn = (t, f) => h("button", {type: "button", class: "btn", onclick: f}, t), head = title => h("div", {class: "acchd bymhd"}, h("h3", null, title), h("div", {class: "accbt"}, folds.some(k => /:.*:/.test(k)) ? btn(shut ? "Expand all" : "Collapse all", () => { folds.forEach(k => gridFold.set(k, shut || !/:.*:/.test(k))); render(); }) : null, one < 0 ? null : btn("Show all months", () => only(mon))));
+  if (one >= 0){   // one month: the sum across the top, then what came in beside what went out (KK's pick, 30 Dec 2026)
+    const r = M[0], open = Math.round(r.open), into = Math.round(r.in), end = Math.round(r.end), fig = (k, v, c) => h("div", {class: c || null}, h("span", null, k), money(v)), sign = t => h("b", {"aria-hidden": "true"}, t);
+    const half = (name, trs) => h("section", null, h("h4", null, name), trs.length ? h("table", {class: "bymonth"}, h("tbody", null, trs)) : h("p", {class: "muted"}, "Nothing this month"));
+    return h("div", {class: "onem"}, head(new Date(mon + "-01T00:00:00Z").toLocaleString("en-AU", {month: "long", year: "numeric", timeZone: "UTC"})),
+      h("div", {class: "sum"}, fig("Opening", open), sign("+"), fig("Money In", into), sign("−"), fig("Money Out", open + into - end), sign("="), fig("Closing Balance", end, "ans")),
+      a.role !== "card" && r.low <= -1 ? h("p", {class: "lowest"}, h("strong", null, `Lowest balance ${money(r.low)} on ${dfmt(r.lowOn)}`), h("a", {href: location.hash, onclick: ev => { ev.preventDefault(); days(r.lowOn); }}, "See the days")) : null,
+      h("div", {class: "inout"}, half("Money In", inn), half("Money Out", out)));
+  }
+  const bal = (cls, name, k) => h("tr", {class: cls}, h("td", null, name), M.map(r => h("td", {class: red(r[k])}, money(r[k]))));
+  return h("div", {style: "margin-top:16px"}, head("Month by Month"),
+    h("div", {class: "tbl-scroll"}, h("table", {class: "bymonth grid"}, h("thead", null, h("tr", null, h("th", null, ""), M.map(r => h("th", {class: "num"}, h("a", {href: location.hash, title: "Show the days", onclick: ev => { ev.preventDefault(); days(r.m); }}, C.mLabel(r.m)))))),
+      h("tbody", null, bal("open", "Opening Balance", "open"), ...inn, ...out, bal("end", "Closing Balance", "end")))));
 }
 /* A click on the chart takes the list below it to that date, or the closest one that has something on it (KK 29 Dec 2026). */
 function jumpTo(d, onward){   // onward: never land on an earlier date, so a month opens on its own first day
