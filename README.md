@@ -28,6 +28,9 @@ Add `?test=1` to the address for test mode: every change runs through the real d
 | `vendor/supabase.js` | Supabase browser library, kept here so it can't change by itself |
 | `tests/` | `node tests/calc.test.js`, `node tests/super.test.js`, `node tests/browser/run.js` (Playwright, made-up data) |
 
+## Bills and Allocations
+Every spending account is one of two types. A Bill is a committed cost: with a due month and no payment, it is late. An Allocation is money set aside: never late. Spending is compared over the year to date, and money not spent carries forward to 31 December, so Liquidity Check still keeps it. The Bills are listed by line id in the setting `bills` (joint) and `mybills` (private side); `from` is the first month money carries from. Anything not listed is an Allocation.
+
 ## Super
 The Super section on Long Term shows on Mine only. Its figures are the private setting `super` on the owner's own side: `fy`, `cap`, `balance`, `balanceAt`, `gross`, `deductions`, `employer`, `carry` ([financial year end, unused amount]), `planned`, `ret`, `years`, `source`, `todo`. Never save it as `joint`. Link: `#super`.
 

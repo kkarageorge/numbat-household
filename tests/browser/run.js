@@ -178,6 +178,12 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     if (!/^J120Groceries/.test(await pg.textContent(".detail h2"))) bad("line heading has no ID: " + await pg.textContent(".detail h2"));
     { const secs = await pg.evaluate(() => [...document.querySelectorAll(".list .dir")].map(d => d.textContent)); if (secs.filter(t => /^Transfersmoved, last 12 months$/.test(t)).length !== 2) bad("transfers section " + JSON.stringify(secs));
       await pg.goto("http://localhost:8765/?who=kk#budget?line=21"); await pg.waitForSelector(".xfernote"); if (!/J140 A allowance on Joint/.test(await pg.textContent(".xfernote"))) bad("other half: " + await pg.textContent(".xfernote")); if (await pg.locator(".detail input.money").count()) bad("a transfer still has a budget to fill in"); }
+    // bill or allocation: shown, switched and saved per side; transfers and inflows have none
+    { const sw = pg.locator(".typesw button[aria-pressed=true]"), saved = () => pg.evaluate(() => window.__calls.filter(c => c[0] === "hh_setting_save").map(c => c[1].p).pop());
+      await pg.goto("http://localhost:8765/?who=kk#budget?line=5"); await pg.waitForSelector(".typesw"); if (await sw.textContent() !== "Bill") bad("rates should be a bill");
+      await pg.click(".typesw button:has-text('Allocation')"); await pg.waitForTimeout(300); let v = await saved(); if (v.key !== "bills" || v.owner !== "joint" || v.value.list.join() !== "3,6" || "_by" in v.value || await sw.textContent() !== "Allocation") bad("switch to allocation " + JSON.stringify(v));
+      await pg.goto("http://localhost:8765/?who=kk#budget?line=22"); await pg.waitForSelector(".typesw"); await pg.click(".typesw button:has-text('Bill')"); await pg.waitForTimeout(300); v = await saved(); if (v.key !== "mybills" || v.owner !== "kk" || v.value.list.join() !== "22") bad("a private account's type must stay on its own side " + JSON.stringify(v));
+      await pg.goto("http://localhost:8765/?who=kk#budget?line=1"); await pg.waitForSelector(".detail .register"); if (await pg.locator(".typesw").count()) bad("income has no type"); console.log("bills and allocations: switch, save and sides work"); }
     // a share of pay is a transfer that counts: in Mine's inflows and net, with a budget, and only worked-out rows behind it
     await pg.goto("http://localhost:8765/?who=kk#budget?line=24"); await pg.waitForSelector(".detail .register");
     if (!(await pg.locator(".detail input.money").count())) bad("a share of pay has no budget to fill in");

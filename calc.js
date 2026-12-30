@@ -31,7 +31,10 @@ function index(D){
   const budget = new Map(), actual = new Map();
   for (const [l, m, a, k, r, by] of D.budget || []){ if (!budget.has(l)) budget.set(l, new Map()); budget.get(l).set(ym(m), {amount: +a, kind: k, rat: r, by}); }
   for (const [l, m, a, n] of D.actuals || []){ if (!actual.has(l)) actual.set(l, new Map()); actual.get(l).set(ym(m), {amount: +a, n: +n}); }
-  return {budget, actual};
+  // Bills are committed costs; every other spending account is an Allocation (KK 30 Dec 2026). Each side keeps its own list, so private accounts stay private.
+  const S = D.settings || {}, joint = S.bills, mine = S.mybills, bills = new Set([...((joint || {}).list || []), ...((mine || {}).list || [])]), type = l => l.dir !== "out" || l.transfer || !(l.owner === "joint" ? joint : mine) ? null : bills.has(l.id) ? "bill" : "allocation";
+  const type0 = new Map((D.lines || []).map(l => [l.id, type(l)])), year0 = String(D.today).slice(0, 4) + "-01", from = String((joint || mine || {}).from || year0);
+  return {budget, actual, type: type0, carryFrom: from > year0 ? from : year0};
 }
 
 /* Bills with a date ("known"): match each to a payment on the same line within 15%, from one month before to two after.
@@ -67,18 +70,23 @@ function lineMonths(line, X, W){
   const bMap = X.budget.get(line.id) || new Map(), aMap = X.actual.get(line.id) || new Map();
   const known = [...bMap.values()].some(b => b.kind === "known");
   const bills = known ? matchBills(bMap, aMap, W.cur) : null;
+  // Unspent money carries forward within the calendar year (KK 30 Dec 2026): a cost forecast monthly may only be paid once a quarter, so an unspent month is not spare.
+  // A bill with due months has its own rule instead: unpaid, it is late.
+  const type = X.type && X.type.get(line.id), late0 = type !== "allocation", keep = type && W.cur >= X.carryFrom && !(known && late0);
+  let carry = 0;
+  if (keep){ for (const [m, b] of bMap) if (m >= X.carryFrom && m < W.cur && b.kind !== "off") carry += b.amount; for (const [m, a] of aMap) if (m >= X.carryFrom && m < W.cur) carry -= a.amount; carry = Math.max(0, Math.round(carry * 100) / 100); }
   const rows = [];
   for (const m of W.months){
     const b = bMap.get(m), a = aMap.get(m), ly = aMap.get(addM(m, -12));
     let fc = b && b.kind !== "off" ? b.amount : 0, late = false;
-    if (bills && b && b.kind === "known"){ const bl = bills.get(m); fc = bl ? bl.amount : 0; }
-    if (bills && m === W.cur && bills.get(m) && bills.get(m).late){ fc = bills.get(m).amount + (b && b.kind !== "known" && b.kind !== "off" ? b.amount : 0); late = true; }
+    if (bills && b && b.kind === "known"){ const bl = bills.get(m); fc = !late0 ? (bl && bl.settledBy ? 0 : b.amount) : bl ? bl.amount : 0; }
+    if (bills && late0 && m === W.cur && bills.get(m) && bills.get(m).late){ fc = bills.get(m).amount + (b && b.kind !== "known" && b.kind !== "off" ? b.amount : 0); late = true; }
     const act = a ? a.amount : 0;
     let left = 0;                                                       // still to come, for the balance line
-    if (m === W.cur) left = b && b.kind === "run_rate" ? Math.round(fc * (W.restShare ?? 1)) : Math.max(fc - act, 0);
+    if (m === W.cur) left = keep ? Math.max(carry + fc - act, 0) : b && b.kind === "run_rate" ? Math.round(fc * (W.restShare ?? 1)) : Math.max(fc - act, 0);
     else if (m > W.cur) left = fc;
     rows.push({m, kind: b ? b.kind : null, budget: b ? b.amount : 0, forecast: fc, actual: act, n: a ? a.n : 0,
-               lastYear: ly ? ly.amount : 0, left, late, outlook: m < W.cur ? act : m === W.cur ? act + left : fc});
+               lastYear: ly ? ly.amount : 0, left, late, carry: m === W.cur ? carry : 0, outlook: m < W.cur ? act : m === W.cur ? act + left : fc});
   }
   return rows;
 }
@@ -218,6 +226,8 @@ function yearsShown(D, cur){
 }
 /* Add up a year for a stretch of it: "ytd", "year" or one month. actual against forecast, plus where it should end up. */
 function yearSum(Y, lines, span){
+  // "to:YYYY-MM" is January to that month
+  if (String(span).startsWith("to:")){ const m = span.slice(3), z = Y.months.indexOf(m) + 1; if (m === Y.cur) return yearSum(Y, lines, "ytd"); const f = k => lines.reduce((s, l) => s + l[k].slice(0, z).reduce((t, v) => t + v, 0), 0); return {actual: f("act"), forecast: f("fc"), end: f("exp")}; }
   const done = Y.at < 0 ? (Y.months[0] < Y.cur ? 12 : 0) : Y.at + 1, one = Y.months.indexOf(span), add = (k, a, z) => lines.reduce((s, l) => { for (let i = a; i < z; i++) s += l[k][i]; return s; }, 0);
   if (span === "year") return {actual: add("exp", 0, 12), forecast: add("fc", 0, 12), end: add("exp", 0, 12)};
   if (one >= 0) return {actual: one < done ? add("act", one, one + 1) : add("exp", one, one + 1), forecast: one === Y.at ? add("now", one, one + 1) : add("fc", one, one + 1), end: add("exp", one, one + 1)};

@@ -185,4 +185,18 @@ t("this year: to date, one month, the full year and years without a forecast", (
   assert.equal(pick(6).length, 0); assert.equal(pick(4)[0].moved, true); assert.equal(C.yearView(Q, "all", 2027).lines.filter(l => l.id > 3).length, 0); assert.equal(C.yearView(Q, "mine", 2027).lines[0].moved, false);
   assert.equal(Y.hasForecast, true); assert.deepEqual(Y.years, [2026, 2027]); Q.lines.push({id: 7, owner: "joint", dir: "out", grp: "Old", name: "Closed", inCash: true}); Q.budget.push([7, "2026-08-01", 40, "decided"]); const P = C.yearView(Q, "joint", 2026); assert.ok(!P.lines.some(l => l.id === 7)); assert.equal(P.hasForecast, false); assert.deepEqual(C.yearSum(P, P.lines, "year").actual, 30);
 });
+t("bills and allocations: only a bill is late, and unspent money carries forward within the year", () => {
+  const ms = Array.from({length: 12}, (_, i) => `2027-${String(i + 1).padStart(2, "0")}-01`);
+  const Q = (from, today = "2027-04-10") => ({today, me: {side: "kk"}, accounts: [], settings: {bills: {list: [3, 5], from}, mybills: {list: [], from}}, lines: [[2, "joint", "Clothes"], [3, "joint", "Rates"], [4, "joint", "Garden"], [5, "joint", "Power"], [6, "kk", "Shoes"]].map(([id, owner, name]) => ({id, owner, dir: "out", grp: "G", name, inCash: true})),
+    budget: ms.flatMap(m => [[2, m, 100, "decided"], [3, m, m.slice(5, 7) === "03" ? 500 : 0, m.slice(5, 7) === "03" ? "known" : "off"], [4, m, m.slice(5, 7) === "03" ? 200 : 0, m.slice(5, 7) === "03" ? "known" : "off"], [5, m, 300, "decided"], [6, m, 50, "run_rate"]]),
+    actuals: [[2, "2027-01-01", 40, 1], [5, "2027-02-01", 600, 1], [5, "2027-03-01", 400, 1], [6, "2027-01-01", 900, 1]]});
+  const B = C.build(Q("2027-01"), "all"), r = id => B.lines.find(l => l.id === id).rows.find(x => x.m === "2027-04");
+  assert.equal(r(3).late, true); assert.equal(r(3).left, 500);          // the bill is late
+  assert.equal(r(4).late, false); assert.equal(r(4).carry, 200); assert.equal(r(4).left, 200);   // the allocation is not, but its money is still kept
+  assert.equal(r(2).carry, 260); assert.equal(r(2).left, 360); assert.equal(r(5).carry, 0); assert.equal(r(6).carry, 0);   // overspending never carries
+  assert.equal(C.build(Q("2027-04"), "all").lines.find(l => l.id === 2).rows.find(x => x.m === "2027-04").carry, 0);   // nothing from before the start
+  assert.equal(C.build(Q("2027-01", "2027-01-10"), "all").lines.find(l => l.id === 2).rows.find(x => x.m === "2027-01").carry, 0);
+  const none = Q(); delete none.settings; assert.equal(C.build(none, "all").lines.find(l => l.id === 4).rows.find(x => x.m === "2027-04").late, true);   // no list yet: as before
+  const Y = C.yearView(Q("2027-01"), "joint", 2027), l = Y.lines.filter(x => x.id === 2), v = C.yearSum(Y, l, "year"), m = C.yearSum(Y, l, "to:2027-03"); assert.equal(v.actual, 1200); assert.equal(v.forecast, 1200); assert.deepEqual([m.actual, m.forecast], [40, 300]);
+});
 console.log(`\n${n} passed`);

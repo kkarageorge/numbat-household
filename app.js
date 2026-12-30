@@ -140,8 +140,9 @@ function year(){
 function yearTable(Y, out, span, cmp, plan, past){
   if (!out.length) return h("p", {class: "muted"}, "Nothing here yet.");
   const month = Y.months.includes(span), partly = span === "ytd" || span === Y.cur, last = partly ? (month ? "By Month End" : "By Year End") : null;
-  const over = v => { const d = Math.round(v.actual - v.forecast); return Math.abs(d) < 5 ? "On forecast" : `${money(Math.abs(d))} ${d > 0 ? "over" : "under"}`; };
-  const cells = ls => { const v = C.yearSum(Y, ls, span); return [money(v.actual), cmp ? money(v.forecast) : null, cmp ? over(v) : null, last ? money(v.end) : null].map((x, i) => x == null ? null : h("td", {class: "num" + (i === 1 ? " hide-sm" : "")}, x)); };
+  // Always judged over the year to date, never one month (KK 30 Dec 2026): money not spent yet is set aside for later, so "under" would only invite spending it
+  const over = ls => { const v = C.yearSum(Y, ls, month ? "to:" + span : span), d = Math.round(v.actual - v.forecast); return d >= 5 ? `${money(d)} over` : d > -5 ? "On track" : past ? `${money(-d)} under` : ls.length > 1 ? "On track" : `${money(-d)} set aside`; };
+  const cells = ls => { const v = C.yearSum(Y, ls, span); return [money(v.actual), cmp ? money(v.forecast) : null, cmp ? over(ls) : null, last ? money(v.end) : null].map((x, i) => x == null ? null : h("td", {class: "num" + (i === 1 ? " hide-sm" : "")}, x)); };
   const row = (cls, depth, label, ls) => h("tr", {class: cls || null}, h("td", {class: "d" + depth, title: typeof label === "string" ? label : null}, label), cells(ls)), any = o => o.some(k => yrOpen.has(k)), body = [];
   const cats = (o, depth) => { const mine = out.filter(l => l.owner === o), want = setting(o === "joint" ? "orderjoint" : "ordermine").out || [], at = g => { const i = want.indexOf(g); return i < 0 ? want.length : i; }, gs = [...new Set(mine.map(l => l.grp))].sort((a, b) => at(a) - at(b) || a.localeCompare(b)), some = any(gs.map(g => `${o}:${g}`));
     for (const g of gs){ const k = `${o}:${g}`, ls = mine.filter(l => l.grp === g), on = yrOpen.has(k);
@@ -151,7 +152,7 @@ function yearTable(Y, out, span, cmp, plan, past){
   owners.forEach((o, i) => { if (owners.length > 1) body.push(row(i ? "own b1" : "own b0", 0, ownerLabel(o), out.filter(l => l.owner === o))); cats(o, owners.length > 1 ? 1 : 0); });
   body.push(row("tot", 0, "Total", out));
   const first = plan ? "Forecast" : span === "year" && !past ? "Expected" : "Actual";
-  return h("div", {class: "tbl-scroll"}, h("table", {class: "bymonth yt"}, h("thead", null, h("tr", null, h("th", null, "Category"), h("th", {class: "num"}, first), cmp ? h("th", {class: "num hide-sm"}, partly ? "Forecast to Date" : "Forecast") : null, cmp ? h("th", {class: "num"}, "Difference") : null, last ? h("th", {class: "num"}, last) : null)), h("tbody", null, body)));
+  return h("div", {class: "tbl-scroll"}, h("table", {class: "bymonth yt"}, h("thead", null, h("tr", null, h("th", null, "Category"), h("th", {class: "num"}, first), cmp ? h("th", {class: "num hide-sm"}, partly ? "Forecast to Date" : "Forecast") : null, cmp ? h("th", {class: "num"}, month ? "Year to Date" : "Difference") : null, last ? h("th", {class: "num"}, last) : null)), h("tbody", null, body)));
 }
 /* One bar a month: solid is paid, pale is still expected, the short line is the forecast. A click picks the month. */
 function yearChart(Y, out, month, pick){
@@ -209,7 +210,7 @@ function hover(g, idx, X, Y, label, W, pick){
 let lastSel = null; const ownClosed = new Set(), listOpen = new Set();   // Spending list: Joint / Mine start open, categories start closed
 let listMode = "forecast";   // Budget list figures: next 12 months' forecast, or the last 12 months' actuals (KK 27 Dec 2026)
 let pastOpen = false;   // the Earlier months row in the month table
-const KIND = {decided: "Decided", known: "Bill", run_rate: "Run rate", off: "Off"};
+const KIND = {decided: "Decided", known: "Due that month", run_rate: "Run rate", off: "Off"};
 /* Every line has an ID: J for joint, M for mine, and three digits (KK 27 Dec 2026). The database hands them out and they never change. */
 /* Moves between Joint and Mine count in no total, except the lines marked "counts": pay that reached this person (KK 27 Dec 2026). */
 const moved = l => l.transfer && !l.counts;
@@ -332,17 +333,25 @@ function transferDetail(l){
   c.append(historyBox(l), h("details", null, h("summary", null, "Change This Line"), lineEdit(l)), registerBox(l));
   return c;
 }
+/* Bill or Allocation (KK 30 Dec 2026: "Bills are committed expenses"). Saved as a list per side, so Mine's stays private. */
+const billKey = l => l.owner === "joint" ? "bills" : "mybills", isBill = l => (setting(billKey(l)).list || []).includes(l.id), hasType = l => l.dir === "out" && !l.transfer && !!setting(billKey(l)).list;
+function typeSwitch(l){
+  const set = bill => { const o = Object.assign({}, setting(billKey(l))); for (const k of ["_owner", "_by", "_at"]) delete o[k]; o.list = (o.list || []).filter(x => x !== l.id).concat(bill ? [l.id] : []); return change("settingSave", {owner: l.owner, key: billKey(l), value: o}); };
+  const btn = (bill, t, note) => h("button", {type: "button", title: note, "aria-pressed": String(isBill(l) === bill), onclick: () => { if (isBill(l) !== bill) set(bill); }}, t);
+  return h("div", {class: "sides typesw", role: "group", "aria-label": "Bill or allocation"}, btn(true, "Bill", "A committed cost. If it has a due month and isn't paid, it is late."), btn(false, "Allocation", "Money set aside. It is never late, and what isn't spent carries forward to the end of the year."));
+}
 function lineDetail(l){
   if (moved(l)) return transferDetail(l);
-  const c = h("div", {class: "card"}), was = C.register(D, l).total, diff = Math.round(l.next12 - was);
+  const c = h("div", {class: "card"}), was = C.register(D, l).total, diff = Math.round(l.next12 - was), now = l.rows.find(r => r.m === B.W.cur);
   c.append(h("button", {class: "btn quiet back", onclick: () => go("budget")}, "‹ Back"),
     h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name),
     h("div", {class: "muted", style: "font-size:var(--t-quiet)"}, `${l.dir === "in" ? "Cash Inflow" : "Cash Outflow"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`),
     h("div", {class: "tiles three"},
       tile("Next 12 Months", money(l.next12), `forecast, ${C.mLabel(C.addM(B.W.cur, 1))} – ${C.mLabel(C.addM(B.W.cur, 12))}`),
       tile("Last 12 Months", money(was), l.dir === "in" ? "came in" : "actually spent"),
-      tile("Difference", diff ? money(Math.abs(diff)) : "None", diff ? `forecast is ${diff > 0 ? "higher" : "lower"} than last year` : "forecast matches last year")),
-    checkBoxes(l));
+      tile("Difference", diff ? money(Math.abs(diff)) : "None", diff ? `forecast is ${diff > 0 ? "higher" : "lower"} than last year` : "forecast matches last year"),
+      now && now.carry >= 1 ? tile("Set Aside", money(now.carry), "not spent yet this year, carried forward") : null),
+    hasType(l) ? typeSwitch(l) : null, checkBoxes(l));
   // Months on the left and the reasons beside them, so the width is used; on a narrow screen the reason sits straight under the months (red team, KK 29 Dec 2026)
   const n = C.register(D, l).rows.length, jump = n ? h("button", {type: "button", class: "btn quiet", onclick: () => c.querySelector(".register").scrollIntoView({block: "start"})}, `See ${n === 1 ? "the transaction" : `the ${n} transactions`} ↓`) : null;
   c.append(h("div", {class: "two"}, h("div", null, h("h3", null, "Month by Month"), monthTable(l), bulkSet(l)),
@@ -409,7 +418,7 @@ function monthTable(l){
       change("save", {line: l.id, months: [{m: r.m + "-01", amount: v, kind}]});
     });
     tb.append(h("tr", {class: r.m === B.W.cur ? "cur" : ""},
-      h("td", null, C.mLabel(r.m), r.late ? h("span", {class: "kind late", style: "margin-left:6px"}, "Late") : null, r.m === B.W.cur ? h("div", {class: "how"}, `${money(r.actual)} ${l.dir === "in" ? "in" : "paid"}, ${money(r.left)} to come`) : null),
+      h("td", null, C.mLabel(r.m), r.late ? h("span", {class: "kind late", style: "margin-left:6px"}, "Late") : null, r.m === B.W.cur ? h("div", {class: "how"}, `${money(r.actual)} ${l.dir === "in" ? "in" : "paid"}, ${money(r.left)} to come${r.carry >= 1 && r.left > 0 ? `, with ${money(r.carry)} carried forward` : ""}`) : null),
       h("td", {class: "num" + (r.budget ? "" : " zero")}, inp), pastOpen ? h("td", {class: "num"}, r.m > cur ? "" : r.actual || r.n ? money(r.actual) : "—") : null, h("td", {class: "num"}, r.lastYear ? money(r.lastYear) : "—")));
   };
   if (early.length){
@@ -485,7 +494,7 @@ function bulkSet(l){
     const ms = months.filter(m => m >= from.value && m <= to.value);
     change("save", {line: l.id, months: ms.map(m => ({m: m + "-01", amount: v, kind: v === 0 ? "off" : kind.value}))}); }}, "Set");
   return h("details", null, h("summary", null, "Set Many Months at Once"), h("div", {class: "filters"}, "From", from, "to", to, amt, kind, b),
-    h("p", {class: "how"}, "Pick Bill for a cost with a due month, so Numbat can flag it when it is late."));
+    h("p", {class: "how"}, "Pick Due That Month for a bill, so Numbat can flag it when it is late."));
 }
 function historyTable(hist){
   if (!hist.length) return h("p", {class: "muted"}, "Nothing yet.");
