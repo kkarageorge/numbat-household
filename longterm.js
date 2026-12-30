@@ -3,26 +3,33 @@
    (setting "longterm"); this file holds only Australian tax rules, which are public. */
 (function (root) {
 "use strict";
-// Resident rates from 1 Jul 2026, Medicare 2% with the low-income phase-in, 2025-26 HECS schedule.
+// Resident rates from 1 Jul 2026, Medicare 2% with the low-income phase-in, 2026-27 HECS schedule (ATO, read 30 Dec 2026).
 const BRACKETS = [[18200, 0], [45000, 0.15], [135000, 0.30], [190000, 0.37], [Infinity, 0.45]];
 function incomeTax(x){ let t = 0, lo = 0; for (const [hi, r] of BRACKETS){ if (x > lo) t += (Math.min(x, hi) - lo) * r; lo = hi; } return t; }
 function medicare(x){ return x <= 27222 ? 0 : Math.min(0.02 * x, 0.10 * (x - 27222)); }
 function taxM(x){ return x > 0 ? incomeTax(x) + medicare(x) : 0; }
-function hecsDue(x){ if (x <= 67000) return 0; if (x <= 125000) return 0.15 * (x - 67000); if (x < 179286) return 8700 + 0.17 * (x - 125000); return 0.10 * x; }
+function hecsDue(x){ if (x <= 69528) return 0; if (x <= 129717) return 0.15 * (x - 69528); if (x <= 186050) return 9028 + 0.17 * (x - 129717); return 0.10 * x; }
+// From 1 July 2028 a discretionary trust pays at least 30% on its income; the person gets a credit for it, but no refund of what they can't use.
+const TRUST_MIN = 0.30, TRUST_FROM = 2029;   // whole calendar years here, so from 2029
+function trustTop(total, trust, y){ return y >= TRUST_FROM && trust > 0 ? Math.max(0, TRUST_MIN * trust - incomeTax(total)) : 0; }
 function grossFromNet(net){ let lo = net, hi = net * 2.4; for (let i = 0; i < 60; i++){ const mid = (lo + hi) / 2; if (mid - taxM(mid) < net) lo = mid; else hi = mid; } return (lo + hi) / 2; }
 
 function bGross(year, p){ if (!p.bStart || year < p.bStart) return 0; const g = p.bGross || [0]; const i = Math.min(year - p.bStart, g.length - 1); return g[i] * (i < g.length - 1 ? 1 + (p.bLoad || 0) / 100 : 1); }
 function schoolCost(year, p){ const s = p.school || {}; if (year > s.end) return 0; if (year < s.switchYear) return s.now; return (year - s.year0) <= 6 ? s.primary : s.secondary; }
+/* The business may pay the school's fees (not after school care) from `bizSchool` to `bizSchoolTo`, and its pay may stop: `bizEnd` is the first year without it.
+   `aLater` = [first year, take-home a month] when the first person's pay changes. */
+function schoolOurs(year, p){ const c = schoolCost(year, p), s = p.school || {}; return p.bizSchool && year >= p.bizSchool && year <= (p.bizSchoolTo || 9999) && !(p.bizEnd && year >= p.bizEnd) ? Math.min(c, s.care || 0) : c; }
+function bizPay(year, p){ return p.bizEnd && year >= p.bizEnd ? 0 : p.biz; }
 function living(p){ return p.expenses - p.wbMortgage - p.wbSchool; }
 function minRepay(p, mort){ const i = p.rate / 1200; return mort.limit * i / (1 - Math.pow(1 + i, -mort.term)); }
 function studying(y, p){ return y >= p.hecsFrom && y <= (p.bStart ? p.bStart - 1 : p.hecsFrom + 1); }
-function evalSplit(s, jg, kg, pet, cap){ const jt = jg + s * pet, kt = kg + (1 - s) * pet, tj = taxM(jt), tk = taxM(kt), h = Math.min(cap, hecsDue(jt)); return {s, jt, kt, tj, tk, h}; }
+function evalSplit(s, jg, kg, pet, cap, y){ const jt = jg + s * pet, kt = kg + (1 - s) * pet, tj = taxM(jt) + trustTop(jt, s * pet, y), tk = taxM(kt) + trustTop(kt, (1 - s) * pet, y), h = Math.min(cap, hecsDue(jt)); return {s, jt, kt, tj, tk, h}; }
 function yearPlan(y, p, kg, cap, mode){
-  mode = mode || p.split; const jg = bGross(y, p), pet = p.biz * 12; let best = null;
-  if (mode === "b") best = evalSplit(1, jg, kg, pet, cap);
-  else if (mode === "a") best = evalSplit(0, jg, kg, pet, cap);
-  else if (mode === "custom") best = evalSplit(p.bShare / 100, jg, kg, pet, cap);
-  else { let bs = Infinity; for (let i = 100; i >= 0; i--){ const e = evalSplit(i / 100, jg, kg, pet, cap), sc = e.tj + e.tk + 0.1 * e.h; if (sc < bs - 0.5){ bs = sc; best = e; } } }
+  mode = mode || p.split; const jg = bGross(y, p), pet = bizPay(y, p) * 12; let best = null;
+  if (mode === "b") best = evalSplit(1, jg, kg, pet, cap, y);
+  else if (mode === "a") best = evalSplit(0, jg, kg, pet, cap, y);
+  else if (mode === "custom") best = evalSplit(p.bShare / 100, jg, kg, pet, cap, y);
+  else { let bs = Infinity; for (let i = 100; i >= 0; i--){ const e = evalSplit(i / 100, jg, kg, pet, cap, y), sc = e.tj + e.tk + 0.1 * e.h; if (sc < bs - 0.5){ bs = sc; best = e; } } }
   best.jg = jg; best.aNet = kg - taxM(kg); best.bNet = jg - taxM(jg);
   best.holdYear = best.tj + best.tk + best.h - taxM(jg) - taxM(kg);
   return best;
@@ -30,19 +37,22 @@ function yearPlan(y, p, kg, cap, mode){
 /* p = longterm settings (with rate from the mortgage setting), start = "YYYY-MM" first month, bal = loan balance today.
    mode: scenario (sliders), min (minimum only), pace (today's repayment, nothing changes). */
 function simulate(p, mort, start, bal0, mode = "scenario"){
-  const i = p.rate / 1200, minP = minRepay(p, mort); let bal = bal0;
+  const i = p.rate / 1200, minP0 = minRepay(p, mort), mv = p.move && p.move.year ? p.move : null; let bal = bal0, minP = minP0;
   let y = +start.slice(0, 4), m = +start.slice(5, 7) - 1;
   const [hy, hm] = (p.holdUntil || "0000-01").split("-").map(Number);
   const all = []; let totalInt = 0, n = 0, payoff = -1, pot = 0, hecs = p.hecs, plan = null, planYear = null; const plans = {};
-  const kg = grossFromNet(p.aTakeHome * 12);
-  while (n < 480 && !(payoff >= 0 && y > (p.school || {}).end)){
+  const kg0 = grossFromNet(p.aTakeHome * 12), kg1 = p.aLater ? grossFromNet(p.aLater[1] * 12) : kg0;
+  while (n < 480 && !(payoff >= 0 && y > Math.max((p.school || {}).end || 0, mv ? mv.year : 0))){
     const cap = hecs + (studying(y, p) ? p.hecsNew : 0);
-    if (planYear !== y){ plan = yearPlan(y, p, kg, cap); plan.cap = cap; planYear = y; plans[y] = plan; }
+    if (planYear !== y){ plan = yearPlan(y, p, p.aLater && y >= p.aLater[0] ? kg1 : kg0, cap); plan.kg = p.aLater && y >= p.aLater[0] ? kg1 : kg0; plan.cap = cap; planYear = y; plans[y] = plan; }
     if (studying(y, p)) hecs += p.hecsNew / 12;
     const hp = Math.min(hecs, plan.h / 12); hecs -= hp;
+    // a dearer home: sell this one, buy the next, and borrow the gap over 30 years; savings go in first
+    let moved = 0, movedOwn = 0; if (mv && mode === "scenario" && y === mv.year && m === 0){ moved = mv.price + mv.costs - mv.worth; const own = Math.max(0, Math.min(pot, moved)); pot -= own; movedOwn = own; bal = Math.max(0, bal) + moved - own; payoff = -1;
+      minP = bal * i / (1 - Math.pow(1 + i, -360)); }
     const income = (plan.jt + plan.kt - plan.tj - plan.tk) / 12 - hp;
-    const moneyIn = plan.aNet / 12 + plan.bNet / 12 + p.biz;
-    const costs = living(p) + schoolCost(y, p) / 12 + p.oneoff / 12 + 2 * p.personal;
+    const moneyIn = plan.aNet / 12 + plan.bNet / 12 + bizPay(y, p);
+    const costs = living(p) + schoolOurs(y, p) / 12 + p.oneoff / 12 + 2 * p.personal;
     const free = income - costs - minP;
     const held = y < hy || (y === hy && m < hm - 1);
     const extra = held ? Math.max(p.fixedJoint - minP, 0) : (free > 0 ? free * p.share / 100 : 0);
@@ -55,14 +65,17 @@ function simulate(p, mort, start, bal0, mode = "scenario"){
       const want = mode === "min" ? minP : mode === "pace" ? (mort.paceMonthly || p.fixedJoint + p.top) : minP + extra + p.top + lump;
       interest = bal * i; pay = Math.min(bal + interest, want); bal = bal + interest - pay; totalInt += interest;
     }
-    all.push({y, m, t: y + (m + 1) / 12, bal: Math.max(bal, 0), interest, pay, free, extra, left: rem > 0 ? rem : 0, short: rem < 0 ? -rem : 0,
-              held, paid, hp, car, carHit, moneyIn, hold: moneyIn - income, hecs, s: plan.s, jg: plan.jg, school: schoolCost(y, p) / 12,
+    // a month that runs short comes out of savings first, then redraw
+    const gap = mode === "scenario" ? Math.max(0, -(paid ? free + minP : rem)) : 0, fromSav = Math.min(pot, gap), drawn = gap - fromSav; pot -= fromSav; if (drawn){ bal += drawn; if (paid) payoff = -1; }
+    all.push({minP, moved, movedOwn, drawn, pot, y, m, t: y + (m + 1) / 12, bal: Math.max(bal, 0), interest, pay, free, extra, left: rem > 0 ? rem : 0, short: rem < 0 ? -rem : 0,
+              held, paid, hp, car, carHit, moneyIn, hold: moneyIn - income, hecs, s: plan.s, jg: plan.jg, school: schoolOurs(y, p) / 12,
               living: living(p), oneoff: p.oneoff / 12, personal: 2 * p.personal, top: p.top});
     if (mode === "scenario") pot += paid ? Math.max(free + minP, 0) : (rem > 0 ? rem : 0);
     if (payoff < 0 && bal <= 0.5) payoff = all.length - 1;
     m++; if (m > 11){ m = 0; y++; } n++;
   }
-  return {rows: payoff >= 0 ? all.slice(0, payoff + 1) : all, all, interest: totalInt, minP, done: payoff >= 0, plans, kg,
+  if (!(payoff >= 0) && all.length && bal <= 0.5) payoff = all.length - 1;
+  return {rows: payoff >= 0 ? all.slice(0, payoff + 1) : all, all, interest: totalInt, minP: minP0, done: payoff >= 0, plans, kg: kg0,
           end: payoff >= 0 ? all[payoff] : null};
 }
 /* Income by year for the two people and the household, from the scenario's yearly plans. */
@@ -73,8 +86,8 @@ function incomeByYear(sc, p, from, to){
     const bNet = pl.jt - pl.tj - pl.h, aNet = pl.kt - pl.tk;
     const stage = !p.bStart || y < p.bStart ? "Studying" : (p.stages || [])[Math.min(y - p.bStart, (p.stages || [""]).length - 1)];
     const endRow = sc.all.filter(r => r.y === y).pop();
-    out.push({y, stage, bSalary: pl.jg, bShare: pl.s, bBiz: pl.s * p.biz * 12, bTotal: pl.jt, bTax: pl.tj, bHecs: pl.h, bNet,
-              aSalary: sc.kg, aBiz: (1 - pl.s) * p.biz * 12, aTotal: pl.kt, aTax: pl.tk, aNet,
+    out.push({y, stage, bSalary: pl.jg, bShare: pl.s, bBiz: pl.s * bizPay(y, p) * 12, bTotal: pl.jt, bTax: pl.tj, bHecs: pl.h, bNet,
+              aSalary: pl.kg, aBiz: (1 - pl.s) * bizPay(y, p) * 12, aTotal: pl.kt, aTax: pl.tk, aNet,
               hNet: aNet + bNet, hTax: pl.tj + pl.tk, hecsLeft: endRow ? endRow.hecs : null});
   }
   return out;
@@ -105,7 +118,7 @@ function applyChoices(p, state, list){ return (list || choices(p)).reduce((q, c)
 function position(sim, p, y){
   let cash = 0, last = null;
   for (const r of sim.all){ if (r.y > y) break; last = r;
-    cash += r.free + sim.minP - (r.pay - Math.min(r.top || 0, r.pay)) - (r.carHit ? p.carCost - (r.paid ? 0 : r.car) : 0); }
+    cash += r.free + r.minP + r.drawn - r.movedOwn - (r.pay - Math.min(r.top || 0, r.pay)) - (r.carHit ? p.carCost - (r.paid ? 0 : r.car) : 0); }
   return last ? cash - last.bal - last.hecs : 0;
 }
 /* Each choice against the same plan without it, everything else as switched now. Biggest first.
@@ -115,6 +128,13 @@ function choiceEffects(p, mort, start, bal, state, y){
   return list.map(c => { const a = run(Object.assign({}, state, {[c.id]: true})), z = run(Object.assign({}, state, {[c.id]: false}));
     return {id: c.id, name: c.name, plan: !!c.plan, on: isOn(c, state), months: a.n != null && z.n != null ? a.n - z.n : null, interest: a.n != null && z.n != null ? a.int - z.int : null, worth: a.pos - z.pos};
   }).sort((a, b) => Math.abs(b.worth) - Math.abs(a.worth));
+}
+/* The strategy page (30 Dec 2026): one plan in numbers. `phases` = [{from, to}] in whole years. Spare is what's left each month after costs, tax and the
+   bank's minimum repayment, while there is a loan. Worth is cash put aside plus the home, less the loan and HECS, at the end of year y. Super is left out. */
+function outline(p, mort, start, bal, phases, y){
+  const sim = simulate(p, mort, start, bal), avg = (a, b) => { const r = sim.all.filter(x => x.y >= a && x.y <= b); return r.length ? r.reduce((t, x) => t + x.free + (x.paid ? x.minP : 0), 0) / r.length : null; };
+  const endOf = yr => { const r = sim.all.filter(x => x.y <= yr).pop(); return r ? r.bal : null; }, home = p.move && p.move.year && p.move.year <= y ? p.move.price : p.homeWorth || 0;
+  return {sim, end: sim.end, phases: (phases || []).map(f => ({spare: avg(f.from, f.to), loan: endOf(f.to)})), drawn: sim.all.filter(x => x.y <= y).reduce((t, x) => t + x.drawn, 0), worth: position(sim, p, y) + home};
 }
 /* The dates that matter, in order: [{y, m (0-11, or null for the year only), text, main}] */
 function keyDates(sim, p){
@@ -128,6 +148,6 @@ function keyDates(sim, p){
   return out.sort((x, y) => x.y - y.y || (x.m ?? -1) - (y.m ?? -1));
 }
 
-const api = {choices, applyChoices, choiceEffects, keyDates, position, taxM, hecsDue, grossFromNet, simulate, incomeByYear, minRepay, schoolCost, childYear};
+const api = {outline, trustTop, choices, applyChoices, choiceEffects, keyDates, position, taxM, hecsDue, grossFromNet, simulate, incomeByYear, minRepay, schoolCost, childYear};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatLong = api;
 })(typeof window !== "undefined" ? window : globalThis);

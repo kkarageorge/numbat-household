@@ -32,6 +32,8 @@ Add `?test=1` to the address for test mode: every change runs through the real d
 Every spending account is one of two types. A Bill is a committed cost: with a due month and no payment, it is late. An Allocation is money set aside: never late. Spending is compared over the year to date, and money not spent carries forward to 31 December, so Liquidity Check still keeps it. The Bills are listed by line id in the setting `bills` (joint) and `mybills` (private side); `from` is the first month money carries from. Anything not listed is an Allocation.
 
 ## Super
+The strategy at the top of Long Term is the joint setting `strategy`; without it the section does not show. The words are stored, and every figure is worked out by `longterm.js` when the page opens: `title`, `lead`, `until` (last year shown), `lt` (changes to the `longterm` setting), `phases` (`from`, `to`, `name`, `text`), `routes` and `risks` (`name`, `patch`, and `plan` on the suggested route), `routesText`, `risksText`, `dates` ([when, what]), `basis`.
+
 The Super section on Long Term shows on Mine only. Its figures are the private setting `super` on the owner's own side: `fy`, `cap`, `balance`, `balanceAt`, `gross`, `deductions`, `employer`, `carry` ([financial year end, unused amount]), `planned`, `ret`, `years`, `source`, `todo`. Never save it as `joint`. Link: `#super`.
 
 ## Release and roll back
