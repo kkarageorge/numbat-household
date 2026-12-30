@@ -185,6 +185,12 @@ t("this year: to date, one month, the full year and years without a forecast", (
   assert.equal(pick(6).length, 0); assert.equal(pick(4)[0].moved, true); assert.equal(C.yearView(Q, "all", 2027).lines.filter(l => l.id > 3).length, 0); assert.equal(C.yearView(Q, "mine", 2027).lines[0].moved, false);
   assert.equal(Y.hasForecast, true); assert.deepEqual(Y.years, [2026, 2027]); Q.lines.push({id: 7, owner: "joint", dir: "out", grp: "Old", name: "Closed", inCash: true}); Q.budget.push([7, "2026-08-01", 40, "decided"]); const P = C.yearView(Q, "joint", 2026); assert.ok(!P.lines.some(l => l.id === 7)); assert.equal(P.hasForecast, false); assert.deepEqual(C.yearSum(P, P.lines, "year").actual, 30);
 });
+t("opening balance: the start of the records, plus what each month since has left over", () => {
+  const L = (id, dir) => ({id, owner: "joint", dir, grp: "G", name: "N" + id, inCash: true}), Q = {today: "2027-02-10", me: {side: "kk"}, accounts: [], lines: [L(1, "in"), L(2, "out")],
+    budget: [["2027-02-01", 100, 60], ["2027-03-01", 100, 60], ["2028-01-01", 100, 60]].flatMap(([m, a, b]) => [[1, m, a, "decided"], [2, m, b, "decided"]]), actuals: [[1, "2026-05-01", 500, 1], [2, "2026-06-01", 200, 1], [2, "2027-01-01", 50, 1], [2, "2027-02-01", 20, 1]]};
+  const o = m => C.openingAt(Q, "all", "2026-01", 1000, m); assert.equal(o("2025-12"), null); assert.equal(o("2026-01"), 1000); assert.equal(o("2026-06"), 1500); assert.equal(o("2027-01"), 1300); assert.equal(o("2027-02"), 1250);
+  assert.equal(o("2027-03"), 1290); assert.equal(o("2028-01"), 1330);   // February counts as it should end, then the forecast
+});
 t("bills and allocations: only a bill is late, and unspent money carries forward within the year", () => {
   const ms = Array.from({length: 12}, (_, i) => `2027-${String(i + 1).padStart(2, "0")}-01`);
   const Q = (from, today = "2027-04-10") => ({today, me: {side: "kk"}, accounts: [], settings: {bills: {list: [3, 5], from}, mybills: {list: [], from}}, lines: [[2, "joint", "Clothes"], [3, "joint", "Rates"], [4, "joint", "Garden"], [5, "joint", "Power"], [6, "kk", "Shoes"]].map(([id, owner, name]) => ({id, owner, dir: "out", grp: "G", name, inCash: true})),

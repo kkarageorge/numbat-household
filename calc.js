@@ -224,6 +224,15 @@ function yearsShown(D, cur){
   for (let y = y0 + 1; n(plan, y) === 12; y++) out.push(y);
   return out;
 }
+/* What the bank accounts held when a month began (KK 30 Dec 2026): the balance at the start of the records, plus what each month since has left over, paid months as they
+   were and later ones as forecast. Null before the records start. */
+function openingAt(D, side, from, amount, month){
+  if (month < from) return null;
+  let t = amount;
+  for (let y = +from.slice(0, 4); y <= +month.slice(0, 4); y++){ const V = yearView(D, side, y);
+    V.months.forEach((m, i) => { if (m >= from && m < month) for (const l of V.lines) t += (l.dir === "in" ? 1 : -1) * (m < V.cur ? l.act[i] : l.exp[i]); }); }
+  return Math.round(t * 100) / 100;
+}
 /* Add up a year for a stretch of it: "ytd", "year" or one month. actual against forecast, plus where it should end up. */
 function yearSum(Y, lines, span){
   // "to:YYYY-MM" is January to that month
@@ -487,6 +496,6 @@ function nextPays(tree, timing, today){
     return {id: r.id, name: r.name, date: iso(on), total: root.total, groups: [...groups.values()].sort((a, b) => a.weekly - b.weekly || (a.dates[0] < b.dates[0] ? -1 : 1))}; }).sort((a, b) => a.date < b.date ? -1 : 1);
 }
 
-const api = {yearView, yearSum, nextPays, dowCount, flow, periods, paysFor, accountsAhead, accountsTogether, moveRows, monthRows, monthLines, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
+const api = {yearView, yearSum, openingAt, nextPays, dowCount, flow, periods, paysFor, accountsAhead, accountsTogether, moveRows, monthRows, monthLines, holding, ym, addM, mDiff, mLabel, fyOf, fyStart, windowMonths, sideOwners, index, matchBills, lineMonths, register, goals, build, allowance, taxHoldAt, payoff, minRepayment, payeeKey, findRecurring};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);
