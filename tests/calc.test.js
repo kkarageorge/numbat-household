@@ -146,6 +146,11 @@ t("transfers: five weeks between pays need a top-up, paid on the Friday before a
     { // an account that starts in July pays for nothing before July; the card does
       const K = C.accountsAhead(DD, [{id: "pay", amt: 720, name: "Pay", kids: [{id: "h", acct: "H", rest: 1, kids: [{id: "c", acct: "C", amt: 520, pays: "rest"}, {id: "b", acct: "B", amt: 0, later: [["2027-07", 300]], pays: [2]}]}]}], {pay: {pay: 15}}, "joint"), b = K.find(a => a.id === "B"), c = K.find(a => a.id === "C"), J = Date.parse("2027-07-01"), food = a => a.ev.filter(e => e.amt < 0 && e.line === 2);
       assert.ok(food(b).length && food(b).every(e => e.t >= J)); assert.ok(food(c).length && food(c).every(e => e.t < J)); }
+    { // money that isn't pay lands in the account that gets it: on last year's day, else the month's last day, and never this month's
+      const G = {...DD, lines: [...lines, {id: 9, owner: "joint", dir: "in", name: "Presents", code: "J9"}], budget: [...DD.budget, ["2026-12", 50], ["2027-05", 100], ["2027-08", 70]].map(b => b.length === 2 ? [9, b[0] + "-01", b[1], "decided"] : b), txns: [...DD.txns, [10, "2026-05-21", 90, "X", "B", 9, "rule", false]]};
+      const gets = JSON.parse(JSON.stringify(plan)); gets[0].kids[0].kids[1].gets = [9]; const b = C.accountsAhead(G, gets, {pay: {pay: 15}, weekday: 3}, "joint").find(a => a.id === "B"), g = b.ev.filter(e => e.line === 9);
+      assert.deepEqual(g.map(e => [new Date(e.t).toISOString().slice(0, 10), e.amt]), [["2027-05-21", 100], ["2027-08-31", 70]]);
+      assert.ok(Math.abs(b.series.at(-1)[1] - r.B.series.at(-1)[1] - 170) < 0.01); assert.equal(C.monthLines(b).find(l => l.line === 9).dir, "in"); }
     { // a card paid by its statement: each payment is what was owed on the 11th, taken from the payer too, and the next one covers the rest
       const L = C.accountsAhead(DD, [{id: "pay", amt: 720, name: "Pay", kids: [{id: "h", acct: "H", rest: 1, name: "H", kids: [{id: "c", acct: "C", amt: 520, auto: true, day: 25, stmt: 11, name: "Card", pays: "rest"}]}]}], {pay: {pay: 15}}, "joint"), c = L.find(a => a.id === "C"), h = L.find(a => a.id === "H"), ins = c.ev.filter(e => e.amt > 0), T = Date.parse;
       const upTo = d => c.ev.filter(e => e.amt < 0 && e.t <= T(d)).reduce((t, e) => t - e.amt, 0);

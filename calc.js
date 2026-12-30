@@ -396,6 +396,11 @@ function accountsAhead(D, tree, timing, side){
         if (even){ const a = r.m === cur ? today + day : at(r.m + "-01"), z = at(r.m + "-01") + (dim(r.m) - 1) * day, n = Math.round((z - a) / day) + 1; if (n > 0) for (let t = a; t <= z; t += day) put(id, t, -v / n, l.name, "spread", null, l.id); }
         else put(id, r.m === cur ? Math.max(today + day, payD(r.m, lastDay(l.id, r.m))) : payD(r.m, lastDay(l.id, r.m)), -v, l.name, "bill", null, l.id); } });
   }
+  // Money that isn't pay but lands in an account of the plan, such as gifts (KK 30 Dec 2026): gets: [line ids]. On the day the biggest one came last year, else the month's last day, the cautious guess.
+  // This month is left out: what has come is in the balance, and what hasn't may never.
+  for (const n of all) if (n.acct) for (const id of n.gets || []){ const l = (D.lines || []).find(x => x.id === id && x.dir === "in"); if (!l) continue;
+    for (const r of lineMonths(l, X, W)) if (r.m > cur && r.m <= months[12] && r.forecast > 0){ const was = (D.txns || []).filter(x => x[5] === id && String(x[1]).slice(0, 7) === addM(r.m, -12) && +x[2] > 0).sort((x, y) => y[2] - x[2])[0];
+      put(n.acct, payD(r.m, was ? +String(was[1]).slice(8, 10) : 31), r.forecast, l.name, "bill", null, id); } }
   function payD(m, d){ return at(`${m}-${String(Math.min(d, dim(m))).padStart(2, "0")}`); }
   // A card paid by its statement (KK 30 Dec 2026): each payment is what was owed on the statement day, not the plan's average month. Spending after that day waits for the next one.
   for (const n of all){ const c = n.stmt && acc.get(n.acct); if (!c || c.stmt) continue; c.stmt = true; let paid = 0;
