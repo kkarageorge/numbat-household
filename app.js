@@ -884,7 +884,8 @@ function scBar(){
   return bar;
 }
 function longterm(){
-  return h("div", null, scBar(), longtermSection(scCurrent()),
+  const plan = strategySection();
+  return h("div", null, plan, plan ? h("h2", {class: "sec", id: "loantool"}, "Loan Tool") : null, scBar(), longtermSection(scCurrent()),
     side === "mine" && setting("super").fy ? [h("h2", {class: "sec", id: "super"}, "Super"), superSection()] : null);
 }
 
@@ -932,6 +933,28 @@ function superSection(){
     h("td", {style: "width:1%;white-space:nowrap"}, h("button", {class: "switch", role: "switch", "aria-checked": String(!!t.done), "aria-label": `Done: ${t.t}`, onclick: () => save({todo: S.todo.map((q, j) => j === i ? Object.assign({}, q, {done: !q.done}) : q)})})),
     h("td", {class: t.done ? "muted" : ""}, t.t, t.done ? " (done)" : "")))))));
   return box;
+}
+/* ---------- The strategy (KK 30 Dec 2026): the joint setting "strategy" holds the words and the plan (`lt`, laid over the Base Case), its routes and its
+   risks as changes to that plan. Every figure is worked out here, so it moves with the loan balance and the rate. Joint figures only; no super. ---------- */
+function strategySection(){
+  const S = setting("strategy"); if (!S.lt || !Array.isArray(S.phases)) return null;
+  const M = mortNow(), loan = (D.accounts || []).find(a => a.role === "loan"), bal = Math.abs(+(loan && loan.bal) || 0), y = S.until || 2039, F = S.phases;
+  const base = Object.assign({rate: M.rate}, setting("longterm"), S.lt), run = patch => L.outline(Object.assign({}, base, patch), M, B.W.cur, bal, F, y);
+  const plan = run({}), when = r => r.end ? `${MS[r.end.m]} ${r.end.y}` : "Not in 40 years", k = v => money(Math.round(v / 1000) * 1000), m = v => v == null ? "—" : money(Math.round(v / 50) * 50);
+  const num = (v, bad) => h("td", {class: "num" + (bad ? " neg" : "")}, v), table = (heads, rows, cls) => h("div", {class: "tbl-scroll"}, h("table", {class: cls || "cases"}, h("thead", null, h("tr", null, heads.map(([t, c]) => h("th", {class: c || null}, t)))), h("tbody", null, rows)));
+  const quiet = t => h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, t), spareHeads = F.map(f => [`Spare ${f.from}-${String(f.to).slice(2)}`, "num"]);
+  const line = (x, r, first) => h("tr", null, h("td", null, first ? h("b", null, x.name) : x.name), num(when(r)), r.phases.map(q => num(m(q.spare), q.spare < 0)), num(k(r.worth)));
+  return h("div", {id: "strategy"},
+    h("div", {class: "card"}, h("h2", null, S.title || "Long-Term Strategy"), h("p", null, S.lead),
+      table([["Years"], ["What We Do"], ["Spare a Month", "num"], ["Loan at the End", "num"]], F.map((f, i) => h("tr", null, h("td", {style: "white-space:nowrap"}, `${f.from}-${String(f.to).slice(2)}`), h("td", null, h("b", null, f.name), ". ", f.text), num(m(plan.phases[i].spare)), num(k(plan.phases[i].loan)))), "phases"),
+      quiet("Spare is what is left each month after tax, all planned costs and the bank's minimum repayment.")),
+    h("div", {class: "card", id: "routes"}, h("h2", null, "Where the Spare Money Goes"), h("p", null, S.routesText),
+      table([["Route"], ["Loan Gone", "num"], ...spareHeads, [`Worth, End ${y}`, "num"]], (S.routes || []).map(x => line(x, run(x.patch || {}), x.plan))),
+      quiet(`Worth is savings plus the home, less the loan and HECS. The home counts at ${k(base.homeWorth || 0)} (an estimate) and savings earn nothing. Super is left out.`)),
+    h("div", {class: "card", id: "risks"}, h("h2", null, "What Could Change It"), h("p", null, S.risksText),
+      table([["If"], ["Loan Gone", "num"], ...spareHeads, [`Worth, End ${y}`, "num"]], [line({name: "Nothing changes"}, plan, true), ...(S.risks || []).map(x => line(x, run(x.patch || {})))])),
+    h("div", {class: "card", id: "decisions"}, h("h2", null, "Decision Dates"), h("ol", {class: "dates"}, (S.dates || []).map(([d, t]) => h("li", null, h("b", null, d), h("span", null, t))))),
+    h("details", {class: "card"}, h("summary", null, "What These Figures Rest On"), h("ul", null, (S.basis || []).map(t => h("li", null, t))), quiet(`Loan balance at ${dfmt(loan && loan.balDate)}, rate ${base.rate}%. In today's dollars. Information and options, not financial advice.`)));
 }
 /* What the loan is being paid now, a month: the latest weekly payment, so a new rate shows straight away (28 Dec 2026: an average of
    three months gave a different payoff date from the long-term plan). 0 when the payments aren't weekly. */

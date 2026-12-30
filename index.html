@@ -259,6 +259,7 @@ td.payee.sub{min-width:120px}
 .tip.wide:has(ul.tcols){width:min(480px,calc(100vw - 16px));max-width:none}
 .tip.pin{position:absolute;pointer-events:auto;overflow-y:auto;border-color:var(--ink)}
 .tip .tpx{position:sticky;float:right;top:0;margin:-6px -8px 0 4px;width:32px;height:32px;border:0;background:none;color:var(--quiet);font-size:var(--t-main);line-height:1;cursor:pointer}
+@media (max-width:760px){.cases td:first-child{min-width:150px}.phases tr{display:grid;grid-template-columns:1fr 1fr 1fr}.phases th:nth-child(2){display:none}.phases td:nth-child(2){grid-row:2;grid-column:1/-1;padding-top:0}.phases td:not(:nth-child(2)){border-bottom:0}}
 @media (max-width:760px){.tip .tpx{width:40px;height:40px;margin:-10px -12px 0 4px}}
 .tip .tpn{font-size:var(--t-body);font-weight:700}.tip .tpd{color:var(--quiet);margin-top:2px}
 .tip .tph{color:var(--quiet);font-size:var(--t-quiet);border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
