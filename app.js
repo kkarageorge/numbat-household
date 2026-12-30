@@ -211,7 +211,7 @@ function hover(g, idx, X, Y, label, W, pick){
 }
 /* ---------- Budget (was Spending) ---------- */
 let lastSel = null; const ownClosed = new Set(), listOpen = new Set();   // Spending list: Joint / Mine start open, categories start closed
-let listMode = "forecast";   // Budget list figures: next 12 months' forecast, or the last 12 months' actuals (KK 27 Dec 2026)
+let listMode = "forecast";   // Budget totals: next 12 months' forecast, "month" for an average month of it (KK 30 Dec 2026), or the last 12 months' actuals (KK 27 Dec 2026)
 let pastOpen = false;   // the Earlier months row in the month table
 const KIND = {decided: "Decided", known: "Due that month", run_rate: "Run rate", off: "Off"};
 /* Every line has an ID: J for joint, M for mine, and three digits (KK 27 Dec 2026). The database hands them out and they never change. */
@@ -247,8 +247,8 @@ function checkBoxes(l){
       c.stale ? h("div", {class: "how changed"}, "Forecast changed since") : null); }));
 }
 function budget(){
-  const actual = listMode === "actual", past = new Map(B.lines.map(l => [l.id, actual || moved(l) ? C.register(D, l).total : 0]));
-  const fig = l => actual ? past.get(l.id) : l.next12 || 0;
+  const actual = listMode === "actual", per = listMode === "month" ? 12 : 1, past = new Map(B.lines.map(l => [l.id, actual || moved(l) ? C.register(D, l).total / per : 0]));
+  const fig = l => actual ? past.get(l.id) : (l.next12 || 0) / per;
   // a retired line with money on it still shows in Actuals, or the totals would come up short; an information-only line is in no total, so it goes
   const lines = B.lines.filter(l => !l.retired || route.q.retired || (actual && l.inCash && past.get(l.id)));
   // a saved order of categories first, the rest A to Z (KK 27 Dec 2026)
@@ -271,12 +271,12 @@ function budget(){
   const owners = [...new Set(lines.map(l => l.owner))].sort((x, y) => (x === "joint" ? 0 : 1) - (y === "joint" ? 0 : 1));
   const modeBtn = (k, label, note) => h("button", {type: "button", "aria-pressed": String(listMode === k), title: note, onclick: () => { listMode = k; localStorage.setItem("numbat-household-list", k); render(); }}, label);
   list.append(h("div", {class: "sides modes", role: "group", "aria-label": "Which figures the list shows"},
-    modeBtn("forecast", "Forecast", "What is budgeted for the next 12 months"), modeBtn("actual", "Actuals", "What came in and went out over the last 12 months")));
+    modeBtn("forecast", "Yearly Forecast", "What is budgeted for the next 12 months"), modeBtn("month", "Monthly Forecast", "An average month: the next 12 months divided by 12"), modeBtn("actual", "Actuals", "What came in and went out over the last 12 months")));
   for (const o of owners){
     const ol = lines.filter(l => l.owner === o), oOpen = !ownClosed.has(o);
     const net = Math.round(total(ol.filter(l => l.dir === "in" && !moved(l))) - total(ol.filter(l => l.dir === "out" && !moved(l))));
     list.append(fold("own-h", oOpen, ownerLabel(o), h("span", {class: "num"}, money(net)), flip(ownClosed, o)),
-      h("div", {class: "own-sub"}, h("span", null, (actual ? "last 12 months" : "next 12 months") + (ol.some(moved) ? ol.some(l => l.counts) ? ", with your share of pay" : ", before transfers" : "")), h("span", null, net < 0 ? "more out than in" : "more in than out")));
+      h("div", {class: "own-sub"}, h("span", null, (per > 1 ? "average month" : actual ? "last 12 months" : "next 12 months") + (ol.some(moved) ? ol.some(l => l.counts) ? ", with your share of pay" : ", before transfers" : "")), h("span", null, net < 0 ? "more out than in" : "more in than out")));
     if (!oOpen) continue;
     for (const dir of ["in", "out"]){
       const ds = ol.filter(l => l.dir === dir && !moved(l)); if (!ds.length) continue;
@@ -292,7 +292,7 @@ function budget(){
     // Transfers have no budget and count in no total (KK 27 Dec 2026: "just us moving money between accounts"): only what moved is shown.
     const xs = ol.filter(moved).sort((x, y) => (x.dir === y.dir ? x.name.localeCompare(y.name) : x.dir === "in" ? -1 : 1));
     if (xs.length){
-      list.append(h("div", {class: "dir"}, h("span", null, "Transfers"), h("span", {class: "dirnote"}, "moved, last 12 months")));
+      list.append(h("div", {class: "dir"}, h("span", null, "Transfers"), h("span", {class: "dirnote"}, "moved, " + (per > 1 ? "a month" : "last 12 months"))));
       xs.forEach(l => list.append(lineBtn(l)));
     }
   }
@@ -325,7 +325,7 @@ function transferDetail(l){
   c.append(h("button", {class: "btn quiet back", onclick: () => go("budget")}, "‹ Back"),
     h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name),
     h("div", {class: "muted", style: "font-size:var(--t-quiet)"}, `Transfer ${l.dir === "in" ? "in" : "out"} · ${ownerLabel(l.owner)} · no forecast`),
-    h("div", {class: "tiles", style: "grid-template-columns:1fr"}, tile("Last 12 Months", money(C.register(D, l).total), l.dir === "in" ? "moved in" : "moved out")), checkBoxes(l),
+    h("div", {class: "tiles", style: "grid-template-columns:1fr"}, tile("Last 12 Months", money(C.register(D, l).total / (listMode === "month" ? 12 : 1)), (l.dir === "in" ? "moved in" : "moved out") + (listMode === "month" ? ", a month on average" : ""))), checkBoxes(l),
     h("p", {class: "muted xfernote"}, "Money moving between accounts, so it isn't income or spending and no total counts it.",
       tw ? h("span", null, " The other half is ", h("b", null, lname(tw)), ` on ${ownerLabel(tw.owner)}.`) : null,
       next && next.forecast ? ` Liquidity Check assumes about ${money(next.forecast)} a month keeps moving.` : null));
@@ -345,13 +345,13 @@ function typeSwitch(l){
 }
 function lineDetail(l){
   if (moved(l)) return transferDetail(l);
-  const c = h("div", {class: "card"}), was = C.register(D, l).total, diff = Math.round(l.next12 - was), now = l.rows.find(r => r.m === B.W.cur);
+  const c = h("div", {class: "card"}), per = listMode === "month" ? 12 : 1, avg = per > 1 ? "a month on average, " : "", next = l.next12 / per, was = C.register(D, l).total / per, diff = Math.round(next - was), now = l.rows.find(r => r.m === B.W.cur);
   c.append(h("button", {class: "btn quiet back", onclick: () => go("budget")}, "‹ Back"),
     h("h2", {style: "margin:0"}, l.code ? h("span", {class: "code"}, l.code) : null, l.name),
     h("div", {class: "muted", style: "font-size:var(--t-quiet)"}, `${l.dir === "in" ? "Cash Inflow" : "Cash Outflow"} · ${l.grp} · ${ownerLabel(l.owner)}${l.inCash ? "" : " · information only, not cash"}`),
     h("div", {class: "tiles three"},
-      tile("Next 12 Months", money(l.next12), `forecast, ${C.mLabel(C.addM(B.W.cur, 1))} – ${C.mLabel(C.addM(B.W.cur, 12))}`),
-      tile("Last 12 Months", money(was), l.dir === "in" ? "came in" : "actually spent"),
+      tile("Next 12 Months", money(next), `${avg || "forecast, "}${C.mLabel(C.addM(B.W.cur, 1))} – ${C.mLabel(C.addM(B.W.cur, 12))}`),
+      tile("Last 12 Months", money(was), per > 1 ? "a month on average" : l.dir === "in" ? "came in" : "actually spent"),
       tile("Difference", diff ? money(Math.abs(diff)) : "None", diff ? `forecast is ${diff > 0 ? "higher" : "lower"} than last year` : "forecast matches last year"),
       now && now.carry >= 1 ? tile("Set Aside", money(now.carry), "not spent yet this year, carried forward") : null),
     hasType(l) ? typeSwitch(l) : null, checkBoxes(l));
@@ -1057,7 +1057,7 @@ function incomeCard(sc, p, A, Bn, biz){
 function start(){
   if (H.test) $("#testflag").hidden = false;
   side = localStorage.getItem("numbat-household-side"); if (!["mine", "joint", "all"].includes(side)) side = "all";
-  if (localStorage.getItem("numbat-household-list") === "actual") listMode = "actual";
+  if (["actual", "month"].includes(localStorage.getItem("numbat-household-list"))) listMode = localStorage.getItem("numbat-household-list");
   document.querySelectorAll("#sides button").forEach(b => b.addEventListener("click", () => { side = b.dataset.side; localStorage.setItem("numbat-household-side", side); rebuild(); render(); }));
   $("#refresh").addEventListener("click", refreshNow);
   $("#signout").addEventListener("click", () => H.signOut());
