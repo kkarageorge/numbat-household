@@ -997,6 +997,7 @@ function longtermSection(v){
     p0.split === "custom" ? slider(`Share to ${Bn}`, p0.bShare, 0, 100, 5, v => v + "%", v => set("bShare", v)) : null,
     part("Big Events"),
     slider(`${p0.child || "Child"} moves to the dearer school in`, school.switchYear, school.year0 + 1, school.year0 + 7, 1, v => `${v} (Year ${v - school.year0})`, x => set("school", Object.assign({}, school, {switchYear: x}))),
+    slider("Extra child born in (far left = none)", (p0.kid || {}).born || 2027, 2027, 2036, 1, v => v === 2027 ? "None" : String(v), x => set("kid", x === 2027 ? null : {born: x}), p0.kid && p0.kid.born ? `${Bn} takes that year off, then child care until school. ${p0.child || "The first child"}'s fees at the same ages.` : null),
     slider("Car replacement year (far left = none)", p0.carCost > 0 ? p0.carYear : 2026, 2026, 2036, 1, v => v === 2026 ? "None" : String(v), x => { if (x === 2026) set("carCost", 0); else scEditSet({lt: {carCost: p0.carCost || 60000, carYear: x}}); }),
     slider("Car cost", p0.carCost, 0, 120000, 5000, money, v => set("carCost", v)),
     h("details", null, h("summary", null, "Starting Figures"),
@@ -1011,7 +1012,7 @@ function longtermSection(v){
   // both dates in the title, today's repayments first: the earlier one rests on assumptions nobody has agreed to yet (30 Dec 2026)
   const same = pace.end && sc.end && months(pace) === months(sc), never = "Not Gone Within 40 Years";
   const title = `The Home Loan Is ${pace.end ? "Gone in " + when(pace) : never} at Today's Repayments${same ? "" : `, or ${sc.end ? when(sc) : never} with These Choices`}`;
-  const rests = [p.share > 0 && `${p.share}% of spare cash goes into the loan from July 2027`, p.top > 0 && `${money(p.top)} extra a month`, p.lump > 0 && `a ${money(p.lump)} lump sum each July`, p.bStart && `${Bn} starts earning in ${p.bStart}`, p.carCost > 0 && `a ${money(p.carCost)} car in ${p.carYear} comes out of the loan`, `joint expenses stay at ${money(p.expenses)} a month`].filter(Boolean);
+  const rests = [p.share > 0 && `${p.share}% of spare cash goes into the loan from July 2027`, p.top > 0 && `${money(p.top)} extra a month`, p.lump > 0 && `a ${money(p.lump)} lump sum each July`, p.bStart && `${Bn} starts earning in ${L.firstWork(p)}`, p.kid && p.kid.born && `an extra child is born in ${p.kid.born}`, p.carCost > 0 && `a ${money(p.carCost)} car in ${p.carYear} comes out of the loan`, `joint expenses stay at ${money(p.expenses)} a month`].filter(Boolean);
   const fig = (k, v) => h("div", null, h("span", null, k), v);
   res.append(h("div", {class: "card chart", id: "loan"}, h("h2", null, title),
     h("div", {class: "sum figs"}, fig("Owing Now", money(bal)), fig("Paying Each Month", money(M.paceMonthly)), pace.end ? fig("Interest at Today's Repayments", money(pace.interest)) : null, fig("Interest with These Choices", money(sc.interest))),

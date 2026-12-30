@@ -14,7 +14,25 @@ const TRUST_MIN = 0.30, TRUST_FROM = 2029;   // whole calendar years here, so fr
 function trustTop(total, trust, y){ return y >= TRUST_FROM && trust > 0 ? Math.max(0, TRUST_MIN * trust - incomeTax(total)) : 0; }
 function grossFromNet(net){ let lo = net, hi = net * 2.4; for (let i = 0; i < 60; i++){ const mid = (lo + hi) / 2; if (mid - taxM(mid) < net) lo = mid; else hi = mid; } return (lo + hi) / 2; }
 
-function bGross(year, p){ if (!p.bStart || year < p.bStart) return 0; const g = p.bGross || [0]; const i = Math.min(year - p.bStart, g.length - 1); return g[i] * (i < g.length - 1 ? 1 + (p.bLoad || 0) / 100 : 1); }
+/* An extra child: `kid` = {born: year}. Public figures only, read 30 Dec 2026; any of them can be set on `kid` instead.
+   The second person takes the year of the birth off, so every later training step (or the first job, if still studying) comes a year later.
+   Leave: 14 weeks on full pay (WA public hospital doctors) and 22 weeks of the government's Parental Leave Pay, both only once working before that year.
+   Child care: five days a week for ages 1 to 4 at the WA average of $14.90 an hour, ten hours a day, less the 2026-27 subsidy for the family's income.
+   Everyday costs: ANU's estimate for each child after the first. School: the same fees at the same ages as the first child. */
+const KID = {paidWeeks: 14, govPay: 22 * 1004.70, living: 13000, setup: 10000, carePerDay: 149, careDays: 250};
+const kidOf = p => p.kid && p.kid.born ? Object.assign({}, KID, p.kid) : null;
+function careSubsidy(income){ return income >= 538520 ? 0 : Math.max(0, 90 - Math.max(0, Math.ceil((income - 88520) / 5000))) / 100; }
+function firstWork(p){ const k = kidOf(p); return p.bStart && k && k.born < p.bStart ? p.bStart + 1 : p.bStart; }
+function stepOf(year, p){ const k = kidOf(p), n = year - firstWork(p); return k && k.born >= p.bStart && year > k.born ? n - 1 : n; }   // years into the job; -1 or less = not working yet
+function onLeave(year, p){ const k = kidOf(p); return !!(k && p.bStart && year === k.born && k.born >= p.bStart); }
+function kidCost(year, p, income){
+  const k = kidOf(p); if (!k || year < k.born) return 0; const age = year - k.born; if (age === 0) return k.living + k.setup;
+  if (age <= 4) return k.living + (firstWork(p) && year >= firstWork(p) ? k.carePerDay * k.careDays * (1 - careSubsidy(income)) : 0);
+  if (age > 17) return 0; const s = p.school || {}, y0 = k.born + 5;
+  return k.living + schoolOurs(year, Object.assign({}, p, {school: Object.assign({}, s, {year0: y0, switchYear: y0 + (s.switchYear - s.year0), end: y0 + 12})}));
+}
+function bGross(year, p){ if (!p.bStart || year < firstWork(p)) return 0; const g = p.bGross || [0], i = Math.min(Math.max(stepOf(year, p), 0), g.length - 1), full = g[i] * (i < g.length - 1 ? 1 + (p.bLoad || 0) / 100 : 1);
+  if (onLeave(year, p)){ const k = kidOf(p); return year > p.bStart ? g[i] * k.paidWeeks / 52 + k.govPay : 0; } return full; }
 function schoolCost(year, p){ const s = p.school || {}; if (year > s.end) return 0; if (year < s.switchYear) return s.now; return (year - s.year0) <= 6 ? s.primary : s.secondary; }
 /* The business may pay the school's fees (not after school care) from `bizSchool` to `bizSchoolTo`, and its pay may stop: `bizEnd` is the first year without it.
    `aLater` = [first year, take-home a month] when the first person's pay changes. */
@@ -44,7 +62,7 @@ function simulate(p, mort, start, bal0, mode = "scenario"){
   const kg0 = grossFromNet(p.aTakeHome * 12), kg1 = p.aLater ? grossFromNet(p.aLater[1] * 12) : kg0;
   while (n < 480 && !(payoff >= 0 && y > Math.max((p.school || {}).end || 0, mv ? mv.year : 0))){
     const cap = hecs + (studying(y, p) ? p.hecsNew : 0);
-    if (planYear !== y){ plan = yearPlan(y, p, p.aLater && y >= p.aLater[0] ? kg1 : kg0, cap); plan.kg = p.aLater && y >= p.aLater[0] ? kg1 : kg0; plan.cap = cap; planYear = y; plans[y] = plan; }
+    if (planYear !== y){ plan = yearPlan(y, p, p.aLater && y >= p.aLater[0] ? kg1 : kg0, cap); plan.kg = p.aLater && y >= p.aLater[0] ? kg1 : kg0; plan.cap = cap; plan.kid = kidCost(y, p, plan.jt + plan.kt); planYear = y; plans[y] = plan; }
     if (studying(y, p)) hecs += p.hecsNew / 12;
     const hp = Math.min(hecs, plan.h / 12); hecs -= hp;
     // a dearer home: sell this one, buy the next, and borrow the gap over 30 years; savings go in first
@@ -52,7 +70,7 @@ function simulate(p, mort, start, bal0, mode = "scenario"){
       minP = bal * i / (1 - Math.pow(1 + i, -360)); }
     const income = (plan.jt + plan.kt - plan.tj - plan.tk) / 12 - hp;
     const moneyIn = plan.aNet / 12 + plan.bNet / 12 + bizPay(y, p);
-    const costs = living(p) + schoolOurs(y, p) / 12 + p.oneoff / 12 + 2 * p.personal;
+    const costs = living(p) + schoolOurs(y, p) / 12 + plan.kid / 12 + p.oneoff / 12 + 2 * p.personal;
     const free = income - costs - minP;
     const held = y < hy || (y === hy && m < hm - 1);
     const extra = held ? Math.max(p.fixedJoint - minP, 0) : (free > 0 ? free * p.share / 100 : 0);
@@ -68,7 +86,7 @@ function simulate(p, mort, start, bal0, mode = "scenario"){
     // a month that runs short comes out of savings first, then redraw
     const gap = mode === "scenario" ? Math.max(0, -(paid ? free + minP : rem)) : 0, fromSav = Math.min(pot, gap), drawn = gap - fromSav; pot -= fromSav; if (drawn){ bal += drawn; if (paid) payoff = -1; }
     all.push({minP, moved, movedOwn, drawn, pot, y, m, t: y + (m + 1) / 12, bal: Math.max(bal, 0), interest, pay, free, extra, left: rem > 0 ? rem : 0, short: rem < 0 ? -rem : 0,
-              held, paid, hp, car, carHit, moneyIn, hold: moneyIn - income, hecs, s: plan.s, jg: plan.jg, school: schoolOurs(y, p) / 12,
+              held, paid, hp, car, carHit, moneyIn, hold: moneyIn - income, hecs, s: plan.s, jg: plan.jg, school: schoolOurs(y, p) / 12, kid: plan.kid / 12,
               living: living(p), oneoff: p.oneoff / 12, personal: 2 * p.personal, top: p.top});
     if (mode === "scenario") pot += paid ? Math.max(free + minP, 0) : (rem > 0 ? rem : 0);
     if (payoff < 0 && bal <= 0.5) payoff = all.length - 1;
@@ -84,7 +102,7 @@ function incomeByYear(sc, p, from, to){
   for (let y = from; y <= to; y++){
     const pl = sc.plans[y]; if (!pl) continue;
     const bNet = pl.jt - pl.tj - pl.h, aNet = pl.kt - pl.tk;
-    const stage = !p.bStart || y < p.bStart ? "Studying" : (p.stages || [])[Math.min(y - p.bStart, (p.stages || [""]).length - 1)];
+    const stage = !p.bStart || y < firstWork(p) ? "Studying" : onLeave(y, p) ? "Parental leave" : (p.stages || [])[Math.min(stepOf(y, p), (p.stages || [""]).length - 1)];
     const endRow = sc.all.filter(r => r.y === y).pop();
     out.push({y, stage, bSalary: pl.jg, bShare: pl.s, bBiz: pl.s * bizPay(y, p) * 12, bTotal: pl.jt, bTax: pl.tj, bHecs: pl.h, bNet,
               aSalary: pl.kg, aBiz: (1 - pl.s) * bizPay(y, p) * 12, aTotal: pl.kt, aTax: pl.tk, aNet,
@@ -101,6 +119,7 @@ function choices(p){
   const s = p.school || {}, c = p.child || "Child", b = (p.people || {}).b || "Person B", $ = n => "$" + Math.round(n).toLocaleString("en-AU"), L = [];
   if (p.carCost > 0) L.push({id: "car", plan: true, name: `Replacing the car in ${p.carYear}, ${$(p.carCost)}`, off: q => Object.assign({}, q, {carCost: 0})});
   if (s.end && s.switchYear <= s.end) L.push({id: "school", plan: true, name: `${c} moving to the dearer school in ${s.switchYear}`, off: q => Object.assign({}, q, {school: Object.assign({}, q.school, {switchYear: s.end + 1})})});
+  if (kidOf(p)) L.push({id: "kid", plan: true, name: `An extra child in ${p.kid.born}`, off: q => Object.assign({}, q, {kid: null})});
   if (p.oneoff > 0) L.push({id: "oneoff", plan: true, name: `Extraordinary spending, ${$(p.oneoff)} a year`, off: q => Object.assign({}, q, {oneoff: q.oneoff - p.oneoff})});
   if (p.share > 0) L.push({id: "share", plan: true, name: `Putting ${p.share}% of spare cash into the loan`, off: q => Object.assign({}, q, {share: 0})});
   if (p.lump > 0) L.push({id: "lump", plan: true, name: `Lump sum of ${$(p.lump)} each July`, off: q => Object.assign({}, q, {lump: 0})});
@@ -140,7 +159,8 @@ function outline(p, mort, start, bal, phases, y){
 function keyDates(sim, p){
   const s = p.school || {}, c = p.child || "Child", b = (p.people || {}).b || "Person B", out = [], a0 = sim.all[0], add = (y, m, text, main) => { if (a0 && (y > a0.y || y === a0.y && (m == null || m >= a0.m))) out.push({y, m, text, main: !!main}); };
   if (p.holdUntil && p.share > 0){ const [y, m] = p.holdUntil.split("-").map(Number); add(y, m - 1, "Spare cash starts going into the loan"); }
-  if (p.bStart) add(p.bStart, null, `${b} starts work`);
+  if (p.bStart) add(firstWork(p), null, `${b} starts work`);
+  if (kidOf(p)){ add(p.kid.born, null, "Extra child born"); add(p.kid.born + 5, null, "Extra child starts school"); }
   if (p.carCost > 0) add(p.carYear, null, "Car replaced");
   if (s.end){ if (s.switchYear <= s.end) add(s.switchYear, null, `${c} moves to the dearer school`); if (s.year0 + 7 <= s.end && s.switchYear !== s.year0 + 7) add(s.year0 + 7, null, `${c} starts high school`); add(s.end, 11, `${c} finishes school`); }
   const h = sim.all.find((r, i) => i && r.hecs <= 0.5 && sim.all[i - 1].hecs > 0.5); if (h) add(h.y, h.m, "HECS paid off");
@@ -148,6 +168,6 @@ function keyDates(sim, p){
   return out.sort((x, y) => x.y - y.y || (x.m ?? -1) - (y.m ?? -1));
 }
 
-const api = {outline, trustTop, choices, applyChoices, choiceEffects, keyDates, position, taxM, hecsDue, grossFromNet, simulate, incomeByYear, minRepay, schoolCost, childYear};
+const api = {kidCost, careSubsidy, firstWork, bGross, outline, trustTop, choices, applyChoices, choiceEffects, keyDates, position, taxM, hecsDue, grossFromNet, simulate, incomeByYear, minRepay, schoolCost, childYear};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatLong = api;
 })(typeof window !== "undefined" ? window : globalThis);
