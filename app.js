@@ -354,7 +354,7 @@ function lineDetail(l){
       tile("Last 12 Months", money(was), per > 1 ? "a month on average" : l.dir === "in" ? "came in" : "actually spent"),
       tile("Difference", diff ? money(Math.abs(diff)) : "None", diff ? `forecast is ${diff > 0 ? "higher" : "lower"} than last year` : "forecast matches last year"),
       now && now.carry >= 1 ? tile("Set Aside", money(now.carry), "not spent yet this year, carried forward") : null),
-    hasType(l) ? typeSwitch(l) : null, checkBoxes(l));
+    hasType(l) ? typeSwitch(l) : "", checkBoxes(l));   // "" not null: the browser's own append prints null as a word (30 Dec 2026)
   // Months on the left and the reasons beside them, so the width is used; on a narrow screen the reason sits straight under the months (red team, KK 29 Dec 2026)
   const n = C.register(D, l).rows.length, jump = n ? h("button", {type: "button", class: "btn quiet", onclick: () => c.querySelector(".register").scrollIntoView({block: "start"})}, `See ${n === 1 ? "the transaction" : `the ${n} transactions`} ↓`) : null;
   c.append(h("div", {class: "two"}, h("div", null, h("h3", null, "Month by Month"), monthTable(l), bulkSet(l)),
