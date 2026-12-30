@@ -247,10 +247,14 @@ function budget(){
   const fig = l => actual ? past.get(l.id) : l.next12 || 0;
   // a retired line with money on it still shows in Actuals, or the totals would come up short; an information-only line is in no total, so it goes
   const lines = B.lines.filter(l => !l.retired || route.q.retired || (actual && l.inCash && past.get(l.id)));
-  let sel = lines.find(l => String(l.id) === route.q.line);
+  // a saved order of categories first, the rest A to Z (KK 27 Dec 2026)
+  const grpOrder = (o, dir) => { const want = setting(o === "joint" ? "orderjoint" : "ordermine")[dir] || [], at = g => { const i = want.indexOf(g); return i < 0 ? want.length : i; }; return (x, y) => at(x) - at(y) || x.localeCompare(y); };
+  const asked = lines.find(l => String(l.id) === route.q.line);
+  // nothing picked: open on the first account in the list (KK 30 Dec 2026). A phone shows the list first, as there's only room for one.
+  const sel = asked || lines.filter(l => !moved(l)).sort((x, y) => (x.owner === "joint" ? 0 : 1) - (y.owner === "joint" ? 0 : 1) || (x.dir === "in" ? 0 : 1) - (y.dir === "in" ? 0 : 1) || grpOrder(x.owner, x.dir)(x.grp, y.grp) || x.name.localeCompare(y.name))[0];
   if (sel && lastSel !== sel.id){ if (!moved(sel)) listOpen.add(`${sel.owner}:${sel.dir}:${sel.grp}`); ownClosed.delete(sel.owner); }   // the picked line's category opens with it, and can be closed again
   lastSel = sel ? sel.id : null;
-  const wrap = h("div", {class: "split" + (sel ? " has-detail" : "")});
+  const wrap = h("div", {class: "split" + (asked ? " has-detail" : "")});
   const list = h("div", {class: "card list"});
   // KK 27-Dec-2026: four clear levels (Joint / Mine, Money in / out, category, line), A to Z, categories closed until opened
   const total = ls => ls.reduce((s, l) => s + (l.inCash ? fig(l) : 0), 0);   // information-only lines (loan interest) are not cash, so no total counts them
@@ -273,8 +277,7 @@ function budget(){
     for (const dir of ["in", "out"]){
       const ds = ol.filter(l => l.dir === dir && !moved(l)); if (!ds.length) continue;
       list.append(h("div", {class: "dir"}, h("span", null, dir === "in" ? "Cash Inflows" : "Cash Outflows"), h("span", {class: "num"}, money(total(ds)))));
-      const want = setting(o === "joint" ? "orderjoint" : "ordermine")[dir] || [], at = g => { const i = want.indexOf(g); return i < 0 ? want.length : i; };   // a saved order of categories first, the rest A to Z (KK 27 Dec 2026)
-      const groups = [...new Set(ds.map(l => l.grp))].sort((x, y) => at(x) - at(y) || x.localeCompare(y)), only = groups.length === 1;   // a lone category needs no heading
+const groups = [...new Set(ds.map(l => l.grp))].sort(grpOrder(o, dir)), only = groups.length === 1;   // a lone category needs no heading
       for (const g of groups){
         const gl = ds.filter(x => x.grp === g).sort((x, y) => x.name.localeCompare(y.name)), key = `${o}:${dir}:${g}`, open = only || listOpen.has(key);
         const info = gl.every(l => !l.inCash);

@@ -160,6 +160,8 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   { const bad = m => { fails++; console.log("SPENDING LIST:", m); }, ln = () => pg.locator(".list button.ln").count(), grp = pg.locator(".fold.grp-h");
     await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#spending"); await pg.waitForSelector(".fold.grp-h");
     if (await pg.locator(".fold.grp-h[aria-expanded=true]").count()) bad("categories should start closed");
+    if (await pg.locator(".list button.ln").first().getAttribute("aria-current") !== "true" || !(await pg.locator(".detail h2").isVisible())) bad("should open on the first account");
+    await pg.setViewportSize({width: 384, height: 800}); if (!(await pg.locator(".list").isVisible()) || await pg.locator(".detail").isVisible()) bad("a phone should show the list first"); await pg.setViewportSize({width: 1360, height: 900});
     const names = await pg.evaluate(() => { const out = []; let cur = []; for (const e of document.querySelector(".list").children){ if (e.matches(".dir")){ out.push(cur); cur = []; } if (e.matches(".grp-h")) cur.push(e.children[0].lastChild.textContent); } out.push(cur); return out; });
     const mi = names.map(a => a.length > 0).lastIndexOf(true), mineOut = names.splice(mi, 1)[0] || []; if (mineOut.join() !== "Other,Fun") bad("Mine's saved category order not used " + JSON.stringify(mineOut));
     if (names.some(a => a.join() !== [...a].sort((x, y) => x.localeCompare(y)).join())) bad("categories not A to Z " + JSON.stringify(names));
