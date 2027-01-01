@@ -8,8 +8,11 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   if (p === "/vendor/supabase.js") p = "/tests/browser/fake-supabase.js";
   const f = path.join(root, p); if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
   r.writeHead(200, {"content-type": types[path.extname(f)] || "text/plain"}); fs.createReadStream(f).pipe(r); }).listen(8765);
+// 1 Jan 2027: the checks below name months, so they failed once the calendar moved on. Both the page and this script now run as at this day.
+const DAY = Date.parse("2026-12-30T05:00:00Z") - Date.now();
+const clock = `(() => { const R = Date; globalThis.Date = class extends R { constructor(...a){ if (a.length) super(...a); else super(R.now() + ${DAY}); } static now(){ return R.now() + ${DAY}; } }; })()`; eval(clock);
 (async () => {
-  const b = await chromium.launch(); const errors = []; let fails = 0; const jobs = [];   // each job has its own browser context, so they run side by side
+  const b = await chromium.launch(); const fresh = b.newContext.bind(b); b.newContext = async o => { const c = await fresh(o); await c.addInitScript(clock); return c; }; const errors = []; let fails = 0; const jobs = [];   // each job has its own browser context, so they run side by side
   const views = ["year", "year?p=year", "year?y=" + (new Date().getFullYear() + 1), "budget", "budget?line=4", "spending?line=7", "transactions", "longterm", "super", "transfers", "accounts", "accounts?g=day"];
   for (const [w, hgt] of [[384, 800], [720, 900], [1360, 900]]) for (const scheme of ["light", "dark"]) for (const who of ["kk", "b"]) {
     if (who === "b" && (scheme === "dark" || w === 720)) continue;
@@ -140,6 +143,12 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     if (!/^\w{3} 20\d\d$/.test(plan[1]) || !/^-\$/.test(stop[2]) || stop.slice(1).join() === same.slice(1).join() || move[1] === plan[1]) bad(JSON.stringify([plan, stop, move])); if (/NaN|undefined/.test(await pg.innerText("#strategy"))) bad("a figure is missing");
     const kid = await row("risks", "An extra child"); if (kid.slice(1).join() === same.slice(1).join()) bad("the extra child changes nothing"); if (await pg.locator("input[aria-label^='Extra child born']").count() !== 1) bad("no extra child slider");
     await pg.locator("#strategy").screenshot({path: `${out}/strategy.png`}); console.log("strategy: routes and risks worked out from one plan"); }
+  { const bad = m => { fails++; console.log("REDRAW:", m); }; await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#longterm"); await pg.waitForSelector("#redraw"); const text = () => pg.innerText("#redraw"), t0 = await pg.textContent("#redraw h2");
+    if (!/^About \$\d\d,\d00 Can Be Redrawn, /.test(t0) || /NaN|undefined/.test(await text())) bad(t0); await pg.locator("#redraw").screenshot({path: `${out}/redraw.png`});
+    await pg.locator("#choices tr:has-text('Replacing the car') .switch").click(); await pg.waitForTimeout(100); if (await pg.textContent("#redraw h2") === t0) bad("switching the car off changed nothing"); await pg.click("#trying button");
+    await pg.click("#redraw summary"); const box = pg.locator("#redraw input.money").nth(0); await box.fill("25500"); await box.press("Enter"); await pg.waitForTimeout(400); const v = await pg.evaluate(() => window.__calls.filter(c => c[0] === "hh_setting_save").pop()[1].p);
+    if (v.key !== "mortgage" || v.owner !== "joint" || v.value.redraw.amt !== 25500 || v.value.redraw.floor !== 20000 || v.value.limit !== 450000 || v.value.rate !== 6) bad("saving a reading lost something: " + JSON.stringify(v)); if (!/^About \$25,500 /.test(await pg.textContent("#redraw h2"))) bad("the new reading does not show");
+    await pg.setViewportSize({width: 384, height: 800}); await pg.waitForTimeout(150); if (await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) > 1) bad("sideways scroll on a phone"); await pg.locator("#redraw").screenshot({path: `${out}/redraw-phone.png`}); await pg.setViewportSize({width: 1360, height: 900}); console.log("redraw: amount, floor, choices and a new reading work"); }
   { const bad = m => { fails++; console.log("CHOICES:", m); }; await pg.goto("about:blank"); await pg.goto("http://localhost:8765/?who=kk#longterm"); await pg.waitForSelector("#choices");
     const gone = () => pg.locator("#loan h2").textContent(), calls = () => pg.evaluate(() => window.__calls.length), g0 = await gone(), c0 = await calls();
     if (!/^The Home Loan Is Gone in \w+ \d{4} at Today's Repayments, or \w+ \d{4} with These Choices$/.test(await gone()) || !/not decisions: 60% of spare cash/.test(await pg.textContent("#rests"))) bad("no answer in the title: " + await gone()); if (await pg.locator("#keydates li.main").count() !== 1) bad("loan missing from the key dates");

@@ -168,6 +168,19 @@ function keyDates(sim, p){
   return out.sort((x, y) => x.y - y.y || (x.m ?? -1) - (y.m ?? -1));
 }
 
-const api = {kidCost, careSubsidy, firstWork, bGross, outline, trustTop, choices, applyChoices, choiceEffects, keyDates, position, taxM, hecsDue, grossFromNet, simulate, incomeByYear, minRepay, schoolCost, childYear};
+/* What can be drawn back out of the loan. The bank lets the balance sit no higher than its own minimum schedule, so redraw is that schedule less what is
+   owed. `mort.redraw` = {amt, bal, at, floor}: the amount the bank showed, the balance and date it was read with, and the least to keep.
+   The schedule moves once a month, on the day of the reading. Returns null without a reading. An estimate between readings. */
+function monthsSince(at, today){ const [y, m, d] = at.split("-").map(Number), [Y, Mo, Da] = today.split("-").map(Number), last = new Date(Date.UTC(Y, Mo, 0)).getUTCDate(); return Math.max(0, (Y - y) * 12 + Mo - m - (Da < Math.min(d, last) ? 1 : 0)); }
+function redraw(p, mort, today, bal, sim){
+  const R = mort.redraw; if (!R || !R.at) return null;
+  const step = (v, q) => Math.max(0, v * (1 + q.rate / 1200) - minRepay(q, mort)); let sched = R.amt + R.bal;
+  for (let n = monthsSince(R.at, today); n > 0; n--) sched = step(sched, {rate: mort.rate});
+  const now = sched - bal, rows = []; let low = {red: now, y: null, m: null};
+  for (const r of sim.rows){ if (r.moved || r.bal <= 0.5) break; sched = step(sched, p); const x = {y: r.y, m: r.m, t: r.t, red: sched - r.bal, carHit: r.carHit}; rows.push(x); if (x.red < low.red) low = x; }
+  return {now, rows, low, floor: +R.floor || 0, saves: Math.max(0, now) * p.rate / 100, at: R.at, amt: R.amt};
+}
+
+const api = {redraw, monthsSince, kidCost, careSubsidy, firstWork, bGross, outline, trustTop, choices, applyChoices, choiceEffects, keyDates, position, taxM, hecsDue, grossFromNet, simulate, incomeByYear, minRepay, schoolCost, childYear};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatLong = api;
 })(typeof window !== "undefined" ? window : globalThis);

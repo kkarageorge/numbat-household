@@ -1019,8 +1019,24 @@ function longtermSection(v){
     ltChart(sc, pace, bal), h("div", {class: "legend"}, h("span", null, h("i", {style: "background:var(--bal)"}), "These choices"), h("span", null, h("i", {style: "background:var(--out)"}), "Today's repayments")),
     h("p", {id: "rests"}, `These choices are starting assumptions, not decisions: ${rests.join("; ")}.`),
     h("p", {class: "muted", style: "font-size:var(--t-quiet);margin-bottom:0"}, `Loan balance at ${dfmt(loan && loan.balDate)}, rate ${p.rate}%. The bank's minimum is ${money(L.minRepay(p, M))} a month. Extra repayments can be drawn back out. In today's dollars, with no inflation or pay rises; tax at rates from 1 July 2026, for the accountant to confirm.`)));
+  const rd = redrawCard(p, M, bal, sc, pace, loan); if (rd) res.append(rd);
   res.append(datesCard(sc, p), choicesCard(p0, M, start, bal), incomeCard(sc, p, A, Bn, biz));
   return h("div", {class: "lt"}, rail, res);
+}
+/* The redraw (KK 1 Jan 2027): how much there is, and whether it stays above the amount to keep. Needs a reading in the joint setting `mortgage`. */
+function redrawCard(p, M, bal, sc, pace, loan){
+  const a = L.redraw(p, M, D.today, bal, sc), b = L.redraw(p, M, D.today, bal, pace); if (!a) return null;
+  const r100 = v => money(Math.round(v / 100) * 100), under = x => x.low.red < x.floor, when = l => l.y == null ? "now" : `${MS[l.m]} ${l.y}`;
+  const save = patch => { const o = Object.assign({}, setting("mortgage"), {redraw: Object.assign({}, M.redraw, patch)}); delete o._owner; delete o._by; delete o._at; return change("settingSave", {owner: "joint", key: "mortgage", value: o}); };
+  const title = `About ${r100(a.now)} Can Be Redrawn` + (a.low.red < 0 ? `, but These Choices Need ${r100(-a.low.red)} More Than There Is` : under(a) ? `, but It Drops Below ${money(a.floor)} with These Choices` : `, and It Stays Above ${money(a.floor)}`);
+  const fig = (k, x) => h("div", null, h("span", null, k), x.low.red < 0 ? h("div", {class: "neg"}, `${r100(-x.low.red)} short`) : under(x) ? h("div", {class: "neg"}, `${r100(x.low.red)}, too low`) : r100(x.low.red), h("span", null, when(x.low)));
+  const near = x => { const rows = x.rows.filter(r => r.t <= (x.rows[0] || r).t + 10).map(r => Object.assign({}, r, {bal: r.red})); return {all: rows, rows}; };
+  return h("div", {class: "card chart", id: "redraw"}, h("h2", null, title),
+    h("div", {class: "sum figs"}, fig("Lowest at Today's Repayments", b), fig("Lowest with These Choices", a), h("div", null, h("span", null, "Interest It Saves"), r100(a.saves), h("span", null, "a year"))),
+    ltChart(near(a), near(b), a.now, {floor: a.floor, label: "Redraw over the next ten years"}),
+    h("div", {class: "legend"}, h("span", null, h("i", {style: "background:var(--bal)"}), "These choices"), h("span", null, h("i", {style: "background:var(--out)"}), "Today's repayments"), h("span", null, h("i", {style: "background:var(--ink)"}), "Keep at least")),
+    h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, `The bank showed ${money(a.amt)} on ${dfmt(a.at)}. Since then it is worked out from the loan balance and the bank's minimum repayments, so it is an estimate. It includes money set aside for tax.`),
+    h("details", null, h("summary", null, "Update the Reading"), numRow("Redraw the bank shows today", a.now, v => save({amt: v, bal, at: D.today})), numRow("Keep at least", a.floor, v => save({floor: v}))));
 }
 /* Which choices matter most (KK 28 Dec 2026). The switches only try things out on this page; saving a change is still Edit and the sliders. */
 let ltTry = {}, ltTryFor = null;
@@ -1050,18 +1066,18 @@ function slider(label, v, min, max, step, fmt, onSet, note){
   return h("div", {class: "ctl"}, h("label", null, h("span", null, label), val), r, note ? h("div", {class: "note"}, note) : null);
 }
 function numRow(label, v, onSet){ return h("div", {class: "ctl"}, h("label", null, h("span", null, label), moneyInput(v, onSet))); }
-function ltChart(sc, pace, bal){
+function ltChart(sc, pace, bal, o = {}){
   const phone = innerWidth < 600, W = phone ? 400 : 900, Ht = 280, pl = 50, pr = 12, pt = 12, pb = 28;
   const t0 = sc.all[0] ? sc.all[0].t - 1 / 12 : 2027, t1 = Math.max(...[sc, pace].map(r => r.rows.length ? r.rows[r.rows.length - 1].t : t0 + 1), t0 + 2);
-  const top = Math.max(bal, ...sc.rows.map(r => r.bal)) * 1.05;
-  const X = t => pl + (t - t0) * (W - pl - pr) / (t1 - t0), Y = v => pt + (top - v) * (Ht - pt - pb) / top;
-  const g = s("svg", {viewBox: `0 0 ${W} ${Ht}`, role: "img", "aria-label": "Home loan balance over the years"});
-  const step = niceStep(top);
-  for (let v = 0; v <= top; v += step){ g.append(s("line", {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: "var(--line)", "stroke-width": .6})); g.append(s("text", {x: pl - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--quiet)"}, v ? kfmt(v) : "$0")); }
+  const vals = o.floor != null ? [o.floor, ...pace.rows.map(r => r.bal)] : [], top = Math.max(bal, ...vals, ...sc.rows.map(r => r.bal)) * 1.05, step = niceStep(top), low = o.floor != null ? Math.min(0, Math.floor(Math.min(...vals, ...sc.rows.map(r => r.bal)) / step) * step) : 0;
+  const X = t => pl + (t - t0) * (W - pl - pr) / (t1 - t0), Y = v => pt + (top - v) * (Ht - pt - pb) / (top - low);
+  const g = s("svg", {viewBox: `0 0 ${W} ${Ht}`, role: "img", "aria-label": o.label || "Home loan balance over the years"});
+  for (let v = low; v <= top; v += step){ g.append(s("line", {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: "var(--line)", "stroke-width": .6})); g.append(s("text", {x: pl - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--quiet)"}, v ? kfmt(v) : "$0")); }
   const every = phone ? 4 : (t1 - t0) < 14 ? 1 : 2; for (let y = Math.ceil(t0); y <= t1; y++) if (y % every === 0) g.append(s("text", {x: X(y), y: Ht - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--quiet)"}, String(y)));
   const path = rows => `M${X(t0)},${Y(bal)}` + rows.map(r => `L${X(r.t).toFixed(1)},${Y(r.bal).toFixed(1)}`).join("");
   g.append(s("path", {d: path(pace.rows), fill: "none", stroke: "var(--out)", "stroke-width": 2}));
   g.append(s("path", {d: path(sc.rows), fill: "none", stroke: "var(--bal)", "stroke-width": 3}));
+  if (o.floor != null) g.append(s("line", {x1: pl, x2: W - pr, y1: Y(o.floor), y2: Y(o.floor), stroke: "var(--ink)", "stroke-width": 1.5, "stroke-dasharray": "5 4"}));
   hover(g, sc.rows.map((r, i) => ({i, r, v: r.bal})), i => X(sc.rows[i].t), Y, q => `${MS[q.r.m]} ${q.r.y}: ${money(q.v)}${q.r.carHit ? " (car)" : ""}`, W);
   return g;
 }

@@ -34,6 +34,8 @@ Every spending account is one of two types. A Bill is a committed cost: with a d
 ## Super
 The strategy at the top of Long Term is the joint setting `strategy`; without it the section does not show. The words are stored, and every figure is worked out by `longterm.js` when the page opens: `title`, `lead`, `until` (last year shown), `lt` (changes to the `longterm` setting), `phases` (`from`, `to`, `name`, `text`), `routes` and `risks` (`name`, `patch`, and `plan` on the suggested route), `routesText`, `risksText`, `dates` ([when, what]), `basis`.
 
+The redraw card on Long Term needs `redraw` in the joint setting `mortgage`: `amt` (what the bank showed), `bal` (the loan balance then), `at` (date) and `floor` (the least to keep). Without it the card does not show.
+
 An extra child is `kid: {born: year}` in any long-term settings: a year's leave and a year's delay to the second person's pay steps, child care less the subsidy, everyday costs, and school at the first child's fees. The amounts are public figures in `KID` in `longterm.js`.
 
 The Super section on Long Term shows on Mine only. Its figures are the private setting `super` on the owner's own side: `fy`, `cap`, `balance`, `balanceAt`, `gross`, `deductions`, `employer`, `carry` ([financial year end, unused amount]), `planned`, `ret`, `years`, `source`, `todo`. Never save it as `joint`. Link: `#super`.
