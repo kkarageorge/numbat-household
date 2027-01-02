@@ -45,10 +45,11 @@ input[type=search],input[type=text]{width:100%; min-height:44px; padding:8px 12p
 .rat{margin-top:8px} .rat li{margin-left:20px} .rat p{margin-top:6px}
 .err{border-left:4px solid var(--danger)}
 #shade{position:fixed; inset:0; background:rgba(0,0,0,.4); z-index:9} 
-#drawer{position:fixed; inset:0 auto 0 0; width:min(300px,84vw); background:var(--card); z-index:10; display:flex; flex-direction:column; padding-bottom:12px; overflow-y:auto; overscroll-behavior:contain}
+#drawer{position:fixed; inset:0 auto 0 0; width:min(300px,84vw); background:var(--card); z-index:10; display:flex; flex-direction:column}
 .dtop{height:56px; flex:none; display:flex; align-items:center; padding-left:4px; border-bottom:1px solid var(--line)}
-#drawer .it{display:flex; align-items:center; min-height:48px; padding:0 16px; border:0; border-left:4px solid transparent; background:none; text-align:left; color:var(--ink); text-decoration:none; flex:none} #drawer .it:active{background:var(--head)} #drawer .it[aria-current]{font-weight:700; border-left-color:var(--ink); background:var(--select)}
-#drawer hr{width:100%; border:0; border-top:1px solid var(--line); margin:8px 0; flex:none} #drawer .last{margin-top:auto}
+.dmid{flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:4px 0} .dfoot{flex:none; border-top:1px solid var(--line); padding:2px 0}
+#drawer .it{display:flex; align-items:center; gap:14px; width:100%; height:46px; padding:0 16px 0 18px; border:0; background:none; font-size:17px; text-align:left; color:var(--ink); text-decoration:none} #drawer .it svg{flex:none} #drawer .it:active{background:var(--head)} #drawer .it em{margin-left:auto; font-style:normal; font-weight:400; font-size:var(--t-quiet); color:var(--quiet)} #drawer .it[aria-current]{font-weight:700; background:var(--select); box-shadow:inset 4px 0 0 var(--action)}
+#drawer hr{border:0; border-top:1px solid var(--line); margin:4px 0}
 #sheet{position:fixed; inset:40px 0 0; max-width:620px; z-index:10; background:var(--card); border-radius:10px 10px 0 0; display:flex; flex-direction:column}
 #sheet .stop{display:flex; align-items:center; gap:4px; padding:4px; border-bottom:1px solid var(--line); flex:none} #sheet .sbody{overflow-y:auto; overscroll-behavior:contain; padding:12px 12px 32px; flex:1}
 #sheet h3{margin-top:20px} .chips{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px} .chips .btn[aria-pressed=true]{background:var(--select); font-weight:700; border-color:var(--ink)}

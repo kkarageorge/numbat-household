@@ -38,15 +38,20 @@ function shut(){ if (!over) return; over.el.remove(); over.shade.remove(); docum
 function closeThen(f){ if (!over) return f && f(); const done = () => { removeEventListener("popstate", done); if (f) setTimeout(f, 0); }; addEventListener("popstate", done); history.back(); }
 addEventListener("popstate", shut); addEventListener("keydown", e => { if (e.key === "Escape" && over) history.back(); });
 const X = () => h("button", {class: "ham", "aria-label": "Close", onclick: () => history.back()}, svg("M6 6l12 12M18 6L6 18"));
-function svg(d){ const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path"); for (const [k, v] of Object.entries({width: 26, height: 26, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "aria-hidden": "true"})) s.setAttribute(k, v); p.setAttribute("d", d); s.append(p); return s; }
+function svg(d, size = 26, thick = 2){ const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path"); for (const [k, v] of Object.entries({width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": thick, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true"})) s.setAttribute(k, v); p.setAttribute("d", d); s.append(p); return s; }
 
 const VIEWS = [["week", "This Week"], ["check", "To Check"], ["month", "This Month"], ["all", "All Spending"]];
+/* The menu all of Kostas's apps share (Kostas chose the simple list, 2 Jan 2027): one line icon per item, no headings, and the bottom rows always in view. The icons are that design's own, so the same thing looks the same in every app. */
+const CAL = "M6 5.5h12a2 2 0 0 1 2 2v10.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2zM4 10h16M8 3v4M16 3v4";
+const ICON = {week: CAL + "M8 15h8", month: CAL, check: "M4 7l1.7 1.7L9 5.5M4 16l1.7 1.7L9 14.5M12.5 7.5H20M12.5 16.5H20", all: "M6 3.5h12v17l-3-2-3 2-3-2-3 2zM9.5 8.5h5M9.5 12.5h5", full: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6", update: "M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5", out: "M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15.5 8l4 4-4 4M19 12H10"};
+const version = () => { try { return "v" + droid.version(); } catch (e) { return null; } };   // app versions before this menu can't say
 function menu(){
-  const n = D ? W.toCheck(D, all).length : 0;
+  const n = D ? W.toCheck(D, all).length : 0, row = (tag, icon, text, side, attrs) => h(tag, {class: "it", ...attrs}, svg(ICON[icon], 24, 1.8), h("span", null, text), side ? h("em", null, side) : null);
   open(h("nav", {id: "drawer", class: "in", "aria-label": "Menu"}, h("div", {class: "dtop"}, X(), h("img", {src: "../icons/icon.svg", alt: ""}), h("span", {class: "brand"}, "Numbat")),
-    VIEWS.map(([v, t]) => h("button", {class: "it", "aria-current": route.v === v ? "page" : null, onclick: () => closeThen(() => go(v, /week|month/.test(v) && whose === "joint" && hasMine() ? {side: whose} : undefined))}, v === "check" && n ? `${t} (${n})` : t)), h("hr"),
-    h("a", {class: "it", href: "../"}, "Open the full Numbat"), droid ? h("button", {class: "it", onclick: () => closeThen(() => { toast("Checking for updates…"); droid.checkForUpdates(); })}, "Check for updates") : null,
-    h("button", {class: "it last", onclick: () => host().signOut()}, "Sign out")));
+    h("div", {class: "dmid"}, VIEWS.map(([v, t]) => row("button", v, t, v === "check" && n ? String(n) : null, {"aria-current": route.v === v ? "page" : null, onclick: () => closeThen(() => go(v, /week|month/.test(v) && whose === "joint" && hasMine() ? {side: whose} : undefined))})), h("hr"),
+      row("a", "full", "Full Numbat", null, {href: "../"})),
+    h("div", {class: "dfoot"}, droid ? row("button", "update", "Check for updates", version(), {onclick: () => closeThen(() => { toast("Checking for updates…"); droid.checkForUpdates(); })}) : null,
+      row("button", "out", "Sign out", null, {onclick: () => host().signOut()}))));
 }
 
 /* ---------- one purchase: what it is, which account it belongs on ---------- */
