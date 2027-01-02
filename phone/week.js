@@ -110,6 +110,8 @@ function weekly(D, from, all = purchases(D)){
 }
 
 /* Purchases worth a look: not sorted, a question Claude left, or placed only by the bank's own category at a shop that hasn't gone there before. */
+/* "Actuals verified" on an account confirms every purchase it held up to that day (Kostas, 2 Jan 2027: don't bring those up again). at is a UTC time; the day is Perth's. */
+function verified(l){ const c = ((l || {}).checks || {}).actuals; return c && c.on && c.at ? ymd(Date.parse(c.at) + 8 * 36e5) : ""; }
 function toCheck(D, all = purchases(D)){
   const ask = new Map((((D.settings || {}).ask || {}).list || []).map(a => [a.id, a])), lines = new Map((D.lines || []).map(l => [l.id, l])), since = addD(D.today, -45), out = [];
   const seen = (r, line) => all.filter(x => x !== r && !x.pending && x.how !== "split" && key(x.payee) && key(x.payee) === key(r.payee) && (line == null ? !/_unsorted$/.test((lines.get(x.line) || {}).key || "") : x.line === line));
@@ -119,6 +121,7 @@ function toCheck(D, all = purchases(D)){
   for (const r of all){
     if (r.pending) continue; const q = ask.get(r.id), un = /_unsorted$/.test((lines.get(r.line) || {}).key || "");
     if (r.how === "override" || r.how === "split") continue;   // already decided by hand
+    if (!un && r.date <= verified(lines.get(r.line))) continue;
     if (q) out.push({...r, why: q.q || "Is this on the right account?", suggest: lines.has(q.line) ? q.line : un ? null : r.line, asked: true});
     else if (r.date < since) continue;
     else if (un){ const b = seen(r, null)[0]; out.push({...r, why: "Not sorted yet", suggest: b ? b.line : null}); }
@@ -139,6 +142,6 @@ function month(D, side, m, all = purchases(D)){
   const list = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name)); for (const g of list){ g.left = cents(g.fc - g.spent); g.lines.sort((a, b) => a.line.name.localeCompare(b.line.name)); }
   const spent = cents(list.reduce((s, g) => s + g.spent, 0)), f = cents(list.reduce((s, g) => s + g.fc, 0)); return {m, side, groups: list, spent, fc: f, left: cents(f - spent)};
 }
-const api = {weekOf, addD, dow, limits, named, title, core, shop, key, always, others, time, purchases, count, week, weekly, toCheck, month, WEEKS};
+const api = {weekOf, addD, dow, limits, named, title, core, shop, key, always, others, time, purchases, count, week, weekly, verified, toCheck, month, WEEKS};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatWeek = api;
 })(typeof self !== "undefined" ? self : globalThis);
