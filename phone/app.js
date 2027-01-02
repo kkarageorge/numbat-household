@@ -94,8 +94,8 @@ let opened = new Set();
 let whose = null;
 const hasMine = () => D.lines.some(l => l.owner !== "joint"), sideNow = () => whose = hasMine() && route.q.side !== "joint" ? "mine" : "joint";
 function picker(unit, label, step, last, side, to){
-  return h("div", {class: "wide pick"}, h("div", {class: "nav"}, h("button", {class: "btn", "aria-label": unit + " before", onclick: () => step(-1)}, "‹"), h("h1", {"aria-live": "polite"}, label), h("button", {class: "btn", "aria-label": unit + " after", disabled: last, onclick: () => step(1)}, "›")),
-    hasMine() ? h("div", {class: "sides", role: "group", "aria-label": "Whose spending"}, [["mine", "Mine"], ["joint", "Joint"]].map(([k, t]) => h("button", {"aria-pressed": String(side === k), onclick: () => { if (k !== side) to(k); }}, t))) : null);
+  return h("div", {class: "wide pick"}, h("div", {class: "nav"}, h("button", {"aria-label": unit + " before", onclick: () => step(-1)}, h("span", null, "‹")), h("h1", {"aria-live": "polite"}, label), h("button", {"aria-label": unit + " after", disabled: last, onclick: () => step(1)}, h("span", null, "›"))),
+    hasMine() ? h("div", {class: "sides", role: "group", "aria-label": "Whose spending"}, [["mine", "Mine"], ["joint", "Joint"]].map(([k, t]) => h("button", {"aria-pressed": String(side === k), onclick: () => { if (k !== side) to(k); }}, h("span", null, t)))) : null);
 }
 const weekName = (from, cur) => { const to = W.addD(from, 6); return from === cur ? "This Week" : from === W.addD(cur, -7) ? "Last Week" : `${from.slice(0, 7) === to.slice(0, 7) ? +from.slice(8) : dshort(from)} to ${dshort(to)}${to.slice(0, 4) === cur.slice(0, 4) || to > W.addD(cur, -180) ? "" : " " + to.slice(0, 4)}`; };
 function week(){
