@@ -30,7 +30,7 @@ async function rpc(fn, args){
 }
 window.NumbatHost = {
   load: () => rpc("hh_load"),
-  setLine: p => rpc("hh_set_line", {p}), detailSave: p => rpc("hh_detail_save", {p}), settingSave: p => rpc("hh_setting_save", {p}),
+  setLine: p => rpc("hh_set_line", {p}), ruleSave: p => rpc("hh_rule_save", {p}), detailSave: p => rpc("hh_detail_save", {p}), settingSave: p => rpc("hh_setting_save", {p}),
   email: () => session && session.user && session.user.email,
   async signOut(){ await sb.auth.signOut(); location.replace(location.pathname); },
 };
