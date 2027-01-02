@@ -82,6 +82,12 @@ function count(lim, rows, picks = {}){
   return {items, other, spent: cents(rows.reduce((s, r) => s + r.spent, 0)), total: lim.total};
 }
 
+/* One side of a week: "mine" (my own accounts, and my goals) or "joint". A purchase without an account yet goes by the bank account that paid. */
+function sided(D, K, side){
+  const owner = side === "mine" ? (D.me || {}).side : "joint", lines = new Map((D.lines || []).map(l => [l.id, l.owner])), accts = new Map((D.accounts || []).map(a => [a.id, a.owner]));
+  return {...K, cards: K.cards.filter(c => c.line.owner === owner), none: side === "mine" ? K.none : [], inWeek: K.inWeek.filter(r => (r.line ? lines.get(r.line) : accts.get(r.acct)) === owner)};
+}
+
 /* One week for every account whose rationale counts things, and what the goals say to leave out (calc.js works those out). */
 function week(D, from, all = purchases(D)){
   const to = addD(from, 6), picks = ((D.settings || {}).meals || {}).picks || {}, goals = (((D.settings || {}).goals || {}).list || []), side = (D.me || {}).side, C = root.NumbatCalc || (typeof require !== "undefined" ? require("../calc.js") : null);
@@ -142,6 +148,6 @@ function month(D, side, m, all = purchases(D)){
   const list = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name)); for (const g of list){ g.left = cents(g.fc - g.spent); g.lines.sort((a, b) => a.line.name.localeCompare(b.line.name)); }
   const spent = cents(list.reduce((s, g) => s + g.spent, 0)), f = cents(list.reduce((s, g) => s + g.fc, 0)); return {m, side, groups: list, spent, fc: f, left: cents(f - spent)};
 }
-const api = {weekOf, addD, dow, limits, named, title, core, shop, key, always, others, time, purchases, count, week, weekly, verified, toCheck, month, WEEKS};
+const api = {weekOf, addD, dow, limits, named, title, core, shop, key, always, others, time, purchases, count, week, sided, weekly, verified, toCheck, month, WEEKS};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatWeek = api;
 })(typeof self !== "undefined" ? self : globalThis);

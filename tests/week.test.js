@@ -29,6 +29,7 @@ const D = {today: "2027-01-06", me: {side: "kk"}, accounts: [{id: 1, owner: "kk"
   pending: [[7, "2027-01-06", -15, "POS 06/01 TEAPOT CAFE", 1], [8, "2027-01-05", -14, "POS 05/01 TEAPOT CAFE", 1], [6, "2027-01-06", -9, "NEW PLACE", 1]], settings: {goals: {list: [{name: "No delivery", line: 14, from: "2027-01-01"}]}}};
 const all = W.purchases(D); a.ok(!all.some(x => x.id === 4 || x.id === 8), "transfer and already-posted pending row left out"); a.equal(all.find(x => x.id === 7).line, 10); a.equal(all.find(x => x.id === 6).line, null);
 const k = W.week(D, "2027-01-04"); a.deepEqual(k.cards.map(x => x.items.map(i => i.used)), [[2, 0, 1], [0, 0, 0]]); a.deepEqual(k.none.map(n => [n.name, n.n]), [["No delivery", 1]]); a.equal(W.week(D, "2026-12-21").none.length, 0);
+const km = W.sided(D, k, "mine"), kj = W.sided(D, k, "joint"); a.equal(km.cards.length, 2); a.equal(km.none.length, 1); a.ok(km.inWeek.some(x => x.id === 6)); a.deepEqual([kj.cards.length, kj.none.length, kj.inWeek.length], [0, 0, 0]);
 a.deepEqual(W.weekly(D, "2027-01-04").map(x => [x.line.id, x.spent, x.lim]), [[13, 0, 200]]);
 const t = W.toCheck(D); a.deepEqual(t.map(x => x.id).sort(), [2, 3]); a.equal(W.toCheck({...D, settings: {ask: {list: [{id: 1, q: "Lunch?", line: 10}]}}})[0].id, 1);
 const M = W.month(D, "mine", "2027-01", all); a.equal(M.fc, 300); a.equal(M.spent, 14 + 5 + 50 + 20 + 30 + 15); a.equal(W.month(D, "joint", "2027-01", all).fc, 866);

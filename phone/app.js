@@ -44,7 +44,7 @@ const VIEWS = [["week", "This Week"], ["check", "To Check"], ["month", "This Mon
 function menu(){
   const n = D ? W.toCheck(D, all).length : 0;
   open(h("nav", {id: "drawer", class: "in", "aria-label": "Menu"}, h("div", {class: "dtop"}, X(), h("img", {src: "../icons/icon.svg", alt: ""}), h("span", {class: "brand"}, "Numbat")),
-    VIEWS.map(([v, t]) => h("button", {class: "it", "aria-current": route.v === v ? "page" : null, onclick: () => closeThen(() => go(v))}, v === "check" && n ? `${t} (${n})` : t)), h("hr"),
+    VIEWS.map(([v, t]) => h("button", {class: "it", "aria-current": route.v === v ? "page" : null, onclick: () => closeThen(() => go(v, /week|month/.test(v) && whose === "joint" && hasMine() ? {side: whose} : undefined))}, v === "check" && n ? `${t} (${n})` : t)), h("hr"),
     h("a", {class: "it", href: "../"}, "Open the full Numbat"), droid ? h("button", {class: "it", onclick: () => closeThen(() => { toast("Checking for updates…"); droid.checkForUpdates(); })}, "Check for updates") : null,
     h("button", {class: "it last", onclick: () => host().signOut()}, "Sign out")));
 }
@@ -90,9 +90,17 @@ const buy = r => h("button", {class: "row", onclick: () => sheet(r)}, h("span", 
 
 /* ---------- This Week ---------- */
 let opened = new Set();
+/* One control for both screens: an arrow each side of the period, then whose spending, as in the full Numbat (Kostas, 2 Jan 2027). */
+let whose = null;
+const hasMine = () => D.lines.some(l => l.owner !== "joint"), sideNow = () => whose = hasMine() && route.q.side !== "joint" ? "mine" : "joint";
+function picker(unit, label, step, last, side, to){
+  return h("div", {class: "wide pick"}, h("div", {class: "nav"}, h("button", {class: "btn", "aria-label": unit + " before", onclick: () => step(-1)}, "‹"), h("h1", {"aria-live": "polite"}, label), h("button", {class: "btn", "aria-label": unit + " after", disabled: last, onclick: () => step(1)}, "›")),
+    hasMine() ? h("div", {class: "sides", role: "group", "aria-label": "Whose spending"}, [["mine", "Mine"], ["joint", "Joint"]].map(([k, t]) => h("button", {"aria-pressed": String(side === k), onclick: () => { if (k !== side) to(k); }}, t))) : null);
+}
+const weekName = (from, cur) => { const to = W.addD(from, 6); return from === cur ? "This Week" : from === W.addD(cur, -7) ? "Last Week" : `${from.slice(0, 7) === to.slice(0, 7) ? +from.slice(8) : dshort(from)} to ${dshort(to)}${to.slice(0, 4) === cur.slice(0, 4) || to > W.addD(cur, -180) ? "" : " " + to.slice(0, 4)}`; };
 function week(){
-  const t = today(), from = /^\d{4}-\d\d-\d\d$/.test(route.q.w || "") ? W.weekOf(route.q.w).from : W.weekOf(t).from, K = W.week(D, from, all), now = from === W.weekOf(t).from, out = [], n = W.toCheck(D, all).length, step = d => go("week", {w: W.addD(from, d)});
-  out.push(h("div", {class: "wide nav"}, h("button", {class: "btn", "aria-label": "Week before", onclick: () => step(-7)}, "‹"), h("button", {class: "btn", "aria-label": "Week after", disabled: now, onclick: () => step(7)}, "›"), h("h1", null, `${dshort(K.from)} to ${dshort(K.to)}`)));
+  const t = today(), cur = W.weekOf(t).from, side = sideNow(), owner = side === "mine" ? D.me.side : "joint", from = /^\d{4}-\d\d-\d\d$/.test(route.q.w || "") ? W.weekOf(route.q.w).from : cur, K = W.sided(D, W.week(D, from, all), side), now = from === cur, out = [], n = W.toCheck(D, all).length, to = (w, s) => go("week", {...(w === cur ? {} : {w}), ...(s === "joint" ? {side: s} : {})});
+  out.push(picker("Week", weekName(from, cur), d => to(W.addD(from, d * 7), side), from >= cur, side, k => to(from, k)));
   if (n && now) out.push(h("div", {class: "card wide"}, h("p", null, `${plural(n, "purchase")} to check`), h("div", {class: "acts"}, h("button", {class: "btn primary", onclick: () => go("check")}, "Check now"))));
   const cards = K.cards.sort((a, b) => { const on = c => now && t >= c.from && t <= c.to ? 0 : 1; return on(a) - on(b) || (a.from < b.from ? -1 : 1); });
   for (const c of cards){
@@ -106,10 +114,11 @@ function week(){
       h("p", {class: "quiet", style: "margin-top:8px"}, `${money(c.spent)} of ${money(c.total)}. Sorted by price; open one to correct it.`)));
   }
   const shown = new Set(cards.map(c => c.line.id)), rest = K.none.filter(g => !g.lines.some(l => shown.has(l)));
-  const wk = W.weekly(D, from, all);
-  if (wk.length) out.push(h("section", {class: "card"}, h("h2", null, "Other Weekly Spending"), h("table", null, h("thead", null, h("tr", null, h("th", null, "Account"), h("th", {class: "num"}, "Spent"), h("th", {class: "num"}, "Left"))), h("tbody", null, wk.map(x => h("tr", null, h("td", null, h("button", {onclick: () => go("line", {id: x.line.id})}, x.line.name)), h("td", {class: "num"}, money(x.spent)), h("td", {class: "num"}, Math.round(x.left) < 0 ? h("span", {class: "bad"}, `${money(-x.left)} over`) : money(x.left)))))), h("p", {class: "quiet", style: "margin-top:8px"}, "A week's share of the monthly forecast.")));
+  const wk = W.weekly(D, from, all).filter(x => x.line.owner === owner);
+  if (wk.length) out.push(h("section", {class: "card"}, h("h2", null, cards.length ? "Other Weekly Spending" : "Weekly Spending"), h("table", null, h("thead", null, h("tr", null, h("th", null, "Account"), h("th", {class: "num"}, "Spent"), h("th", {class: "num"}, "Left"))), h("tbody", null, wk.map(x => h("tr", null, h("td", null, h("button", {onclick: () => go("line", {id: x.line.id})}, x.line.name)), h("td", {class: "num"}, money(x.spent)), h("td", {class: "num"}, Math.round(x.left) < 0 ? h("span", {class: "bad"}, `${money(-x.left)} over`) : money(x.left)))))), h("p", {class: "quiet", style: "margin-top:8px"}, "A week's share of the monthly forecast.")));
   if (rest.length) out.push(h("section", {class: "card"}, h("h2", null, "My Goals"), h("div", {class: "rows"}, rest.map(g => h("div", {class: "row"}, h("span", {class: "g"}, g.name), h("span", {class: "n" + (g.n ? " bad" : "")}, g.n ? `${plural(g.n, "time")}, ${money(g.spent)}` : "None"))))));
   const un = K.inWeek.filter(r => r.pending && !r.line); if (un.length) out.push(h("section", {class: "card"}, h("h2", null, "Not Counted Yet"), h("p", {class: "quiet"}, "New shops the bank hasn't finished with."), h("div", {class: "rows"}, un.map(buy))));
+  if (!cards.length && !wk.length && !rest.length && !un.length) out.push(h("div", {class: "card wide"}, h("p", null, `No ${side === "joint" ? "joint " : ""}accounts are tracked by the week yet.`)));
   return out;
 }
 
@@ -122,12 +131,12 @@ function check(){
 
 /* ---------- This Month ---------- */
 function month(){
-  const mine = D.lines.some(l => l.owner !== "joint"), side = mine && route.q.side !== "joint" ? "mine" : "joint", cur = today().slice(0, 7), m = /^\d{4}-\d\d$/.test(route.q.m || "") ? route.q.m : cur, M = W.month(D, side, m, all), openG = new Set((route.q.open || "").split("|").filter(Boolean)), y = +m.slice(0, 4), mo = +m.slice(5), dim = new Date(y, mo, 0).getDate();
+  const side = sideNow(), cur = today().slice(0, 7), m = /^\d{4}-\d\d$/.test(route.q.m || "") ? route.q.m : cur, M = W.month(D, side, m, all), openG = new Set((route.q.open || "").split("|").filter(Boolean)), y = +m.slice(0, 4), mo = +m.slice(5), dim = new Date(y, mo, 0).getDate();
   const q = o => ({side, m, ...(openG.size ? {open: [...openG].join("|")} : {}), ...o}), to = k => { const t = y * 12 + mo - 1 + k; go("month", q({m: `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, "0")}`})); };
   const any = M.groups.some(g => openG.has(g.name)), toggle = g => { const s = new Set(openG); s.has(g) ? s.delete(g) : s.add(g); history.replaceState(history.state, "", "#month?" + new URLSearchParams(q({open: [...s].join("|")}))); parse(); render(); };
   const cells = x => [h("td", {class: "num"}, money(x.spent)), h("td", {class: "num"}, money(x.fc)), h("td", {class: "num"}, Math.round(x.left) < 0 ? h("span", {class: "bad"}, `${money(-x.left)} over`) : money(x.left))];
-  return [h("div", {class: "wide nav"}, h("button", {class: "btn", "aria-label": "Month before", onclick: () => to(-1)}, "‹"), h("button", {class: "btn", "aria-label": "Month after", disabled: m >= cur, onclick: () => to(1)}, "›"), h("h1", null, `${MS[mo - 1]} ${y}`)),
-    mine ? h("div", {class: "wide seg", role: "group", "aria-label": "Whose spending"}, [["mine", "Mine"], ["joint", "Joint"]].map(([k, t]) => h("button", {class: "btn", "aria-pressed": String(side === k), onclick: () => go("month", {side: k, m})}, t))) : null,
+  const back = (+cur.slice(0, 4) - y) * 12 + +cur.slice(5) - mo;
+  return [picker("Month", back === 0 ? "This Month" : back === 1 ? "Last Month" : `${MS[mo - 1]} ${y}`, to, back <= 0, side, k => go("month", {side: k, m})),
     h("section", {class: "card wide"}, h("h2", null, Math.round(M.left) < 0 ? `${money(-M.left)} Over the Forecast` : `${money(M.left)} Left of ${money(M.fc)}`), h("p", {class: "quiet"}, m === cur ? `${money(M.spent)} spent by day ${+today().slice(8)} of ${dim}` : `${money(M.spent)} spent`), h("div", {class: "bar" + (M.left < 0 ? " over" : ""), "aria-hidden": "true"}, h("i", {style: `width:${M.fc ? Math.min(100, Math.max(0, M.spent / M.fc * 100)) : M.spent ? 100 : 0}%`})),
       M.groups.length ? h("table", null, h("thead", null, h("tr", null, h("th", null, "Account"), h("th", {class: "num"}, "Spent"), h("th", {class: "num"}, "Forecast"), h("th", {class: "num"}, "Left"))), h("tbody", null, M.groups.map(g => { const on = openG.has(g.name); return [h("tr", {class: any ? "lvl" : null}, h("td", null, h("button", {"aria-expanded": String(on), onclick: () => toggle(g.name)}, h("span", {class: "arr", "aria-hidden": "true"}, on ? "▾" : "▸"), g.name)), cells(g)), ...(on ? g.lines.map(x => h("tr", {class: "item"}, h("td", null, h("button", {onclick: () => go("line", {id: x.line.id, m})}, x.line.name)), cells(x))) : [])]; }),
         h("tr", {class: "sum"}, h("td", null, "Total"), cells(M)))) : h("p", {style: "margin-top:10px"}, "Nothing spent or forecast this month."))];
@@ -159,7 +168,7 @@ function parse(){ let [v, q] = location.hash.slice(1).split("?"); if (v === "acc
 function render(){
   const m = $("#main"); if (!D){ m.replaceChildren(h("div", {class: "card wide" + (failed ? " err" : "")}, h("p", null, failed || "Loading your spending…"), failed ? h("div", {class: "acts"}, h("button", {class: "btn primary", onclick: () => { failed = ""; render(); refresh(); }}, "Try again"), h("button", {class: "btn", onclick: () => host().signOut()}, "Sign out")) : null)); return; }
   const typing = document.activeElement && m.contains(document.activeElement) && document.activeElement.type === "search" && route.v === "all"; if (typing) return;
-  $("#where").textContent = route.v === "line" ? "Account" : VIEWS.find(x => x[0] === route.v)[1];
+  $("#where").textContent = ({line: "Account", week: "By Week", month: "By Month"})[route.v] || VIEWS.find(x => x[0] === route.v)[1];
   const top = [], age = (Date.now() - Date.parse(D.synced)) / 36e5; if (failed) top.push(h("div", {class: "card wide err", role: "alert"}, h("p", null, failed + " Showing what was loaded earlier."), h("div", {class: "acts"}, h("button", {class: "btn", onclick: refresh}, "Try again")))); else if (age > 48) top.push(h("div", {class: "card wide err"}, h("p", null, `The bank feed last came in ${Math.floor(age / 24)} days ago, so newer purchases are missing.`)));
   m.replaceChildren(...top, ...({week, check, month, all: everything, line: account}[route.v])().flat().filter(Boolean), h("p", {class: "quiet wide"}, `Bank feed as at ${new Date(D.synced).toLocaleString("en-AU", {weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit"})}`));
 }
