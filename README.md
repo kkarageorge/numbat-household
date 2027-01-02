@@ -34,7 +34,7 @@ Every spending account is one of two types. A Bill is a committed cost: with a d
 ## Super
 The strategy at the top of Long Term is the joint setting `strategy`; without it the section does not show. The words are stored, and every figure is worked out by `longterm.js` when the page opens: `title`, `lead`, `until` (last year shown), `lt` (changes to the `longterm` setting), `phases` (`from`, `to`, `name`, `text`), `routes` and `risks` (`name`, `patch`, and `plan` on the suggested route), `routesText`, `risksText`, `dates` ([when, what]), `basis`.
 
-The redraw card on Long Term needs `redraw` in the joint setting `mortgage`: `amt` (what the bank showed), `bal` (the loan balance then), `at` (date) and `floor` (the least to keep). Without it the card does not show.
+Rainy Day Reserve at the top of Long Term (link `#reserve`), and the card in the Loan Tool that looks ahead, need `redraw` in the joint setting `mortgage`: `amt` (what the bank showed), `bal` (the loan balance then), `at` (date) `floor` (the least to keep), `held` (a word in the loan's rows that marks money only parked there) and `paid` (the words that mark the regular repayment). Reserve = redraw less held money, less payments made since the last interest charge, up to one monthly repayment. Without `redraw` neither card shows.
 
 An extra child is `kid: {born: year}` in any long-term settings: a year's leave and a year's delay to the second person's pay steps, child care less the subsidy, everyday costs, and school at the first child's fees. The amounts are public figures in `KID` in `longterm.js`.
 

@@ -37,7 +37,7 @@ function parseRoute(){
   const [v, qs] = location.hash.replace(/^#/, "").split("?");
   route = {view: ["year","budget","transactions","longterm","transfers","accounts"].includes(v) ? v : "year", q: Object.fromEntries(new URLSearchParams(qs || ""))};
   // old links: Overview became This Year, and Plans became Long Term (KK 30 Dec 2026)
-  if (["plans", "mortgage", "super"].includes(v)){ route.view = "longterm"; if (v === "super") route.sec = "super"; }
+  if (["plans", "mortgage", "super", "reserve"].includes(v)){ route.view = "longterm"; if (v === "super" || v === "reserve") route.sec = v; }
   if (v === "spending") route.view = "budget";   // old links (KK 27-Dec-2026: the tab was called Spending)
 }
 function go(view, q){ const qs = new URLSearchParams(q || {}).toString(); location.hash = view + (qs ? "?" + qs : ""); }
@@ -885,7 +885,7 @@ function scBar(){
 }
 function longterm(){
   const plan = strategySection();
-  return h("div", null, plan, plan ? h("h2", {class: "sec", id: "loantool"}, "Loan Tool") : null, scBar(), longtermSection(scCurrent()),
+  return h("div", null, reserveSection(), plan ? h("h2", {class: "sec"}, "Strategy") : null, plan, plan ? h("h2", {class: "sec", id: "loantool"}, "Loan Tool") : null, scBar(), longtermSection(scCurrent()),
     side === "mine" && setting("super").fy ? [h("h2", {class: "sec", id: "super"}, "Super"), superSection()] : null);
 }
 
@@ -1023,20 +1023,35 @@ function longtermSection(v){
   res.append(datesCard(sc, p), choicesCard(p0, M, start, bal), incomeCard(sc, p, A, Bn, biz));
   return h("div", {class: "lt"}, rail, res);
 }
-/* The redraw (KK 1 Jan 2027): how much there is, and whether it stays above the amount to keep. Needs a reading in the joint setting `mortgage`. */
-function redrawCard(p, M, bal, sc, pace, loan){
-  const a = L.redraw(p, M, D.today, bal, sc), b = L.redraw(p, M, D.today, bal, pace); if (!a) return null;
-  const r100 = v => money(Math.round(v / 100) * 100), under = x => x.low.red < x.floor, when = l => l.y == null ? "now" : `${MS[l.m]} ${l.y}`;
+/* Rainy Day Reserve (KK 2 Jan 2027): what can be redrawn, less money only parked in the loan and payments waiting for the next due date. Needs a reading in the joint setting `mortgage`. */
+const r100 = v => money(Math.round(v / 100) * 100);
+function redrawNow(p, M, bal, sim, loan){
+  const int = ((D.lines || []).find(l => l.key === "j_mort_int") || {}).id;
+  return L.redraw(p, M, D.today, bal, sim, loan ? (D.txns || []).filter(x => x[4] === loan.id).map(x => [String(x[1]).slice(0, 10), +x[2], x[3], int != null && x[5] === int]) : []);
+}
+function reserveSection(){
+  const M = mortNow(), loan = (D.accounts || []).find(a => a.role === "loan"), bal = Math.abs(+(loan && loan.bal) || 0), a = redrawNow({rate: M.rate}, M, bal, {rows: []}, loan); if (!a) return null;
   const save = patch => { const o = Object.assign({}, setting("mortgage"), {redraw: Object.assign({}, M.redraw, patch)}); delete o._owner; delete o._by; delete o._at; return change("settingSave", {owner: "joint", key: "mortgage", value: o}); };
-  const title = `About ${r100(a.now)} Can Be Redrawn` + (a.low.red < 0 ? `, but These Choices Need ${r100(-a.low.red)} More Than There Is` : under(a) ? `, but It Drops Below ${money(a.floor)} with These Choices` : `, and It Stays Above ${money(a.floor)}`);
+  const fig = (k, v, c) => h("div", {class: c || null}, h("span", null, k), r100(v)), sign = t => h("b", {"aria-hidden": "true"}, t), gap = a.spare - a.floor;
+  return [h("h2", {class: "sec", id: "reserve"}, "Rainy Day Reserve"), h("div", {class: "card", id: "reservecard"},
+    h("h2", null, a.spare > 0 ? `About ${r100(a.spare)} Is Spare` : "Nothing Is Spare"),
+    h("div", {class: "sum"}, fig("Redraw", a.now), sign("−"), fig("Held for Tax", a.held), sign("−"), fig("Paid Ahead", a.ahead), sign("="), fig("Rainy Day Reserve", a.spare, "ans")),
+    a.floor ? h("p", {class: gap < 0 ? "neg" : null}, gap < 0 ? `That is ${r100(-gap)} short of the ${money(a.floor)} to keep.` : `That is ${r100(gap)} more than the ${money(a.floor)} to keep.`) : null,
+    h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, `Held for Tax is tax money sitting in the loan until the bill comes. Paid Ahead is the weekly payments made since the bank last charged interest${a.from ? ` (${dfmt(a.from)})` : ""}: they look like redraw until the monthly repayment falls due, then it uses them up. That is worked out from the bank's own figures, as its terms do not spell it out.`),
+    h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, `The bank showed ${money(a.amt)} of redraw on ${dfmt(a.at)}. The figures here are an estimate from the loan balance at ${dfmt(loan && loan.balDate)}.`),
+    h("details", null, h("summary", null, "Update the Reading"), numRow("Redraw the bank shows today", a.now, v => save({amt: v, bal, at: D.today})), numRow("Keep at least", a.floor, v => save({floor: v}))))];
+}
+/* The reserve over the years (KK 1 Jan 2027): whether it stays above the amount to keep with these choices. */
+function redrawCard(p, M, bal, sc, pace, loan){
+  const a = redrawNow(p, M, bal, sc, loan), b = redrawNow(p, M, bal, pace, loan); if (!a) return null;
+  const under = x => x.low.red < x.floor, when = l => l.y == null ? "now" : `${MS[l.m]} ${l.y}`;
+  const title = a.low.red < 0 ? `These Choices Need ${r100(-a.low.red)} More Than the Rainy Day Reserve` : under(a) ? `The Rainy Day Reserve Drops Below ${money(a.floor)} with These Choices` : `The Rainy Day Reserve Stays Above ${money(a.floor)}`;
   const fig = (k, x) => h("div", null, h("span", null, k), x.low.red < 0 ? h("div", {class: "neg"}, `${r100(-x.low.red)} short`) : under(x) ? h("div", {class: "neg"}, `${r100(x.low.red)}, too low`) : r100(x.low.red), h("span", null, when(x.low)));
   const near = x => { const rows = x.rows.filter(r => r.t <= (x.rows[0] || r).t + 10).map(r => Object.assign({}, r, {bal: r.red})); return {all: rows, rows}; };
   return h("div", {class: "card chart", id: "redraw"}, h("h2", null, title),
-    h("div", {class: "sum figs"}, fig("Lowest at Today's Repayments", b), fig("Lowest with These Choices", a), h("div", null, h("span", null, "Interest It Saves"), r100(a.saves), h("span", null, "a year"))),
-    ltChart(near(a), near(b), a.now, {floor: a.floor, label: "Redraw over the next ten years"}),
-    h("div", {class: "legend"}, h("span", null, h("i", {style: "background:var(--bal)"}), "These choices"), h("span", null, h("i", {style: "background:var(--out)"}), "Today's repayments"), h("span", null, h("i", {style: "background:var(--ink)"}), "Keep at least")),
-    h("p", {class: "muted", style: "font-size:var(--t-quiet)"}, `The bank showed ${money(a.amt)} on ${dfmt(a.at)}. Since then it is worked out from the loan balance and the bank's minimum repayments, so it is an estimate. It includes money set aside for tax.`),
-    h("details", null, h("summary", null, "Update the Reading"), numRow("Redraw the bank shows today", a.now, v => save({amt: v, bal, at: D.today})), numRow("Keep at least", a.floor, v => save({floor: v}))));
+    h("div", {class: "sum figs"}, fig("Lowest at Today's Repayments", b), fig("Lowest with These Choices", a), h("div", null, h("span", null, "Interest the Redraw Saves"), r100(a.saves), h("span", null, "a year"))),
+    ltChart(near(a), near(b), a.spare, {floor: a.floor, label: "Rainy day reserve over the next ten years"}),
+    h("div", {class: "legend"}, h("span", null, h("i", {style: "background:var(--bal)"}), "These choices"), h("span", null, h("i", {style: "background:var(--out)"}), "Today's repayments"), h("span", null, h("i", {style: "background:var(--ink)"}), "Keep at least")));
 }
 /* Which choices matter most (KK 28 Dec 2026). The switches only try things out on this page; saving a change is still Edit and the sliders. */
 let ltTry = {}, ltTryFor = null;

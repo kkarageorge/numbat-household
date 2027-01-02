@@ -170,15 +170,22 @@ function keyDates(sim, p){
 
 /* What can be drawn back out of the loan. The bank lets the balance sit no higher than its own minimum schedule, so redraw is that schedule less what is
    owed. `mort.redraw` = {amt, bal, at, floor}: the amount the bank showed, the balance and date it was read with, and the least to keep.
-   The schedule moves once a month, on the day of the reading. Returns null without a reading. An estimate between readings. */
+   The schedule moves once a month, when the bank charges interest (or on the day of the reading when there are no loan rows). Returns null without a reading. An estimate between readings.
+   Some of it is not spare (KK 2 Jan 2027): money only parked there (`mort.redraw.held`, words to find in the loan's rows), and payments already made towards
+   the monthly repayment that is not due yet (`mort.redraw.paid`, same), which the next due date uses up. `spare` is what is left: the rainy day reserve.
+   `loanRows` = [date, amount, text, is it the interest charge]. */
 function monthsSince(at, today){ const [y, m, d] = at.split("-").map(Number), [Y, Mo, Da] = today.split("-").map(Number), last = new Date(Date.UTC(Y, Mo, 0)).getUTCDate(); return Math.max(0, (Y - y) * 12 + Mo - m - (Da < Math.min(d, last) ? 1 : 0)); }
-function redraw(p, mort, today, bal, sim){
+function redraw(p, mort, today, bal, sim, loanRows = []){
   const R = mort.redraw; if (!R || !R.at) return null;
+  const has = (word, text) => !!word && new RegExp("\\b" + word.replace(/[^\w ]/g, "") + "\\b", "i").test(text || ""), sum = rows => rows.reduce((t, r) => t + +r[1], 0);
+  const charges = loanRows.filter(r => r[3]).map(r => r[0]).sort(), from = charges[charges.length - 1] || null;
+  const held = Math.max(0, sum(loanRows.filter(r => !r[3] && has(R.held, r[2]))));
+  const ahead = from ? Math.min(minRepay({rate: mort.rate}, mort), Math.max(0, sum(loanRows.filter(r => !r[3] && r[0] >= from && has(R.paid, r[2]))))) : 0;
   const step = (v, q) => Math.max(0, v * (1 + q.rate / 1200) - minRepay(q, mort)); let sched = R.amt + R.bal;
-  for (let n = monthsSince(R.at, today); n > 0; n--) sched = step(sched, {rate: mort.rate});
-  const now = sched - bal, rows = []; let low = {red: now, y: null, m: null};
-  for (const r of sim.rows){ if (r.moved || r.bal <= 0.5) break; sched = step(sched, p); const x = {y: r.y, m: r.m, t: r.t, red: sched - r.bal, carHit: r.carHit}; rows.push(x); if (x.red < low.red) low = x; }
-  return {now, rows, low, floor: +R.floor || 0, saves: Math.max(0, now) * p.rate / 100, at: R.at, amt: R.amt};
+  for (let n = from ? charges.filter(d => d > R.at).length : monthsSince(R.at, today); n > 0; n--) sched = step(sched, {rate: mort.rate});
+  const now = sched - bal, tied = held + ahead, spare = now - tied, rows = []; let low = {red: spare, y: null, m: null};
+  for (const r of sim.rows){ if (r.moved || r.bal <= 0.5) break; sched = step(sched, p); const x = {y: r.y, m: r.m, t: r.t, red: sched - r.bal - tied, carHit: r.carHit}; rows.push(x); if (x.red < low.red) low = x; }
+  return {now, held, ahead, spare, from, rows, low, floor: +R.floor || 0, saves: Math.max(0, now) * p.rate / 100, at: R.at, amt: R.amt};
 }
 
 const api = {redraw, monthsSince, kidCost, careSubsidy, firstWork, bGross, outline, trustTop, choices, applyChoices, choiceEffects, keyDates, position, taxM, hecsDue, grossFromNet, simulate, incomeByYear, minRepay, schoolCost, childYear};
