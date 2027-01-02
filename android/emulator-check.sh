@@ -7,6 +7,10 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk || exit 1
 adb logcat -c
 adb shell am start -W -n $P/.MainActivity; alive "Opened" 15
 adb exec-out screencap -p > emulator-open.png
+# only the page's own header, never Android's title bar as well
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb shell cat /sdcard/ui.xml > emulator-ui.xml
+grep -q "$P" emulator-ui.xml || { echo "Could not read the screen"; ok=0; }
+grep -q 'android:id/action_bar' emulator-ui.xml && { echo "Android's title bar is showing"; ok=0; } || echo "No extra title bar"
 adb shell wm size 968x2376; alive "Cover screen" 4; adb exec-out screencap -p > emulator-cover.png
 adb shell wm size 1968x2184; alive "Opened out" 4; adb exec-out screencap -p > emulator-inner.png
 adb shell wm size reset
