@@ -52,8 +52,9 @@ function menu(){
 /* ---------- one purchase: what it is, which account it belongs on ---------- */
 function sheet(r){
   const q = h("input", {type: "search", placeholder: "Search accounts", "aria-label": "Search accounts"}), list = h("div"), what = h("input", {type: "text", maxlength: 300, placeholder: "What was this for?", value: detail(r.id) || "", "aria-label": "Description"});
-  const match = W.always(r.payee); let keep = false;
-  const sw = h("button", {class: "switch", role: "switch", "aria-checked": "false", onclick: () => { keep = !keep; sw.setAttribute("aria-checked", String(keep)); }}, h("i"), h("span", null, `Always do this for ${W.shop(r.payee)}`));
+  const match = W.always(r.payee), past = match ? W.others(D, r, match) : 0; let keep = false;
+  const also = h("p", {class: "quiet", hidden: true}, `${plural(past, "past purchase")} from this shop can move too. Ones you've set by hand stay.`);
+  const sw = h("button", {class: "switch", role: "switch", "aria-checked": "false", onclick: () => { keep = !keep; sw.setAttribute("aria-checked", String(keep)); also.hidden = !keep || !past; }}, h("i"), h("span", null, `Always do this for ${W.shop(r.payee)}`));
   const save = async () => { const v = what.value.trim(); if (v === (detail(r.id) || "")) return; await change("detailSave", {txn: r.id, detail: v}, () => { D.details = (D.details || []).filter(d => d[0] !== r.id); if (v) D.details.push([r.id, v, "typed", true, null]); }, "Description saved"); };
   what.addEventListener("change", save);
   const pick = id => closeThen(() => move(r, id, keep ? match : null));
@@ -70,7 +71,7 @@ function sheet(r){
       body.append(h("h3", null, "What Was It?"), h("div", {class: "chips"}, meals.map(([k, t]) => h("button", {class: "btn", "aria-pressed": String(oth ? oth.as === k : !!is && is.name === k), onclick: () => closeThen(() => kind(r, k, t))}, t)))); }
     body.append(h("h3", null, "Description"), h("div", {style: "margin-top:8px"}, what));
     if (r.split || r.how === "split") body.append(h("p", {style: "margin-top:16px"}, "This purchase is split between accounts. ", h("a", {href: "../#transactions?q=" + encodeURIComponent(W.core(r.payee))}, "Change the split in the full Numbat")));
-    else body.append(h("h3", null, "Account"), match ? sw : null, h("div", {style: "margin-top:8px"}, q), list);
+    else body.append(h("h3", null, "Account"), ...(match ? [sw, also] : []), h("div", {style: "margin-top:8px"}, q), list);
   }
   open(h("div", {id: "sheet", class: "in", role: "dialog", "aria-label": "Purchase"}, h("div", {class: "stop"}, X(), h("span", null, "Purchase")), body));
 }

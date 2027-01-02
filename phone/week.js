@@ -33,7 +33,13 @@ function shop(p){
 const STOP = new Set(["AUS", "AU", "AUSTRALIA", "PTY", "LTD", "THE", "COM", "WWW", "SYDNEY", "MELBOURNE", "PERTH", "INTERNET", "SQ", "PAYPAL", "LS", "POS", "EFTPOS"]);
 function key(p){ return core(p).toUpperCase().replace(/[^A-Z0-9 ]/g, " ").split(/\s+/).filter(w => w.length > 1 && !/\d/.test(w) && !STOP.has(w)).slice(0, 2).join(" "); }
 /* What the bank text must contain for "always": the part that stays the same from one visit to the next. */
-function always(p){ const c = core(p); return c.length >= 4 ? c : null; }
+const GENERIC = /^(eftpos|visa|paypal|transfer|payment|internet|online|direct debit|purchase|pos|card)[\s*]*$/i;
+function always(p){ const c = core(p); return c.length >= 5 && !GENERIC.test(c) ? c : null; }
+/* Past purchases "always" could move too: same text, same person's accounts, and not decided by hand. */
+function others(D, r, match){
+  const own = new Map((D.accounts || []).map(a => [a.id, a.owner])), m = match.toLowerCase();
+  return (D.txns || []).filter(t => t[0] !== r.id && !t[7] && /^(rule|category|none)$/.test(t[6]) && own.get(t[4]) === own.get(r.acct) && String(t[3] || "").toLowerCase().includes(m)).length;
+}
 function time(p){ const m = /(?:EFTPOS|POS) \d\d\/\d\d ?(\d\d:\d\d)/.exec(String(p || "")); return m && m[1] >= "04:00" ? m[1] : null; }
 
 /* Everything bought, one shape: {id, date, spent, payee, acct, line, how, pending, guess}. Transfers between own accounts are left out. */
@@ -131,6 +137,6 @@ function month(D, side, m, all = purchases(D)){
   const list = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name)); for (const g of list){ g.left = cents(g.fc - g.spent); g.lines.sort((a, b) => a.line.name.localeCompare(b.line.name)); }
   const spent = cents(list.reduce((s, g) => s + g.spent, 0)), f = cents(list.reduce((s, g) => s + g.fc, 0)); return {m, side, groups: list, spent, fc: f, left: cents(f - spent)};
 }
-const api = {weekOf, addD, dow, limits, named, title, core, shop, key, always, time, purchases, count, week, weekly, toCheck, month, WEEKS};
+const api = {weekOf, addD, dow, limits, named, title, core, shop, key, always, others, time, purchases, count, week, weekly, toCheck, month, WEEKS};
 if (typeof module !== "undefined") module.exports = api; else root.NumbatWeek = api;
 })(typeof self !== "undefined" ? self : globalThis);

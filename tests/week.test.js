@@ -7,6 +7,9 @@ a.deepEqual(W.limits(we).days, [5, 6]); a.equal(W.limits(we).items.length, 3);
 a.equal(W.limits("- 1 pack a week\n- Singles: $100 a month"), null); a.equal(W.limits("- 5 lunches at $20"), null); a.equal(W.limits(null), null);
 a.equal(W.named("lunches", 1), "Lunch"); a.equal(W.named("coffees or snacks", 1), "Coffee or Snack"); a.equal(W.named("dinner", 2), "Dinners"); a.equal(W.named("meal out", 2), "Meals Out"); a.equal(W.named("lunches", 2), "Lunches");
 a.equal(W.shop("V0268 27/12 SQ *TEAPOT CAFE 1800000000 74064000000"), "Teapot Cafe"); a.equal(W.shop("Square Au - V0268 28/12 SQ *BIG TEA Town 74064000000"), "BIG TEA Town"); a.equal(W.shop("EFTPOS 28/12 11:09TEA SHOP"), "Tea Shop");
+a.equal(W.always("PAYPAL *"), null); a.equal(W.always("ABCD"), null);
+{ const T = (id, payee, acct, how) => [id, "2027-01-01", -5, payee, acct, 1, how, false], D2 = {accounts: [{id: 1, owner: "me"}, {id: 2, owner: "joint"}], txns: [T(1, "V0001 01/01 Tea Cafe", 1, "category"), T(2, "V0001 02/01 TEA CAFE", 1, "rule"), T(3, "TEA CAFE", 1, "override"), T(4, "TEA CAFE", 2, "rule")]};
+  a.equal(W.others(D2, {id: 1, acct: 1}, "TEA CAFE"), 1); }
 a.equal(W.always("V0268 27/12 TEAPOT CAFE TOWN 74064000000"), "TEAPOT CAFE TOWN"); a.equal(W.time("EFTPOS 28/12 11:09TEA"), "11:09"); a.equal(W.time("V0268 28/12 TEA"), null);
 a.deepEqual(W.weekOf("2027-01-02"), {from: "2026-12-28", to: "2027-01-03"}); a.deepEqual(W.weekOf("2027-01-04").from, "2027-01-04");
 const r = (id, date, spent, payee = "X") => ({id, date, spent, payee});
