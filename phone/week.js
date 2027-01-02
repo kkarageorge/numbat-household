@@ -31,7 +31,9 @@ function shop(p){
   return s || "No name from the bank";
 }
 const STOP = new Set(["AUS", "AU", "AUSTRALIA", "PTY", "LTD", "THE", "COM", "WWW", "SYDNEY", "MELBOURNE", "PERTH", "INTERNET", "SQ", "PAYPAL", "LS", "POS", "EFTPOS"]);
-function key(p){ return core(p).toUpperCase().replace(/[^A-Z0-9 ]/g, " ").split(/\s+/).filter(w => w.length > 1 && !/\d/.test(w) && !STOP.has(w)).slice(0, 2).join(" "); }
+const keys = new Map();   // worked out once per payee: To Check compares each purchase with thousands of others
+function key(p){ let k = keys.get(p); if (k == null) keys.set(p, k = words(p)); return k; }
+function words(p){ return core(p).toUpperCase().replace(/[^A-Z0-9 ]/g, " ").split(/\s+/).filter(w => w.length > 1 && !/\d/.test(w) && !STOP.has(w)).slice(0, 2).join(" "); }
 /* What the bank text must contain for "always": the part that stays the same from one visit to the next. */
 const GENERIC = /^(eftpos|visa|paypal|transfer|payment|internet|online|direct debit|purchase|pos|card)[\s*]*$/i;
 function always(p){ const c = core(p); return c.length >= 5 && !GENERIC.test(c) ? c : null; }
