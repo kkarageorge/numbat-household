@@ -12,6 +12,13 @@
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
+      <!-- numbat://week, check, month, all or account: links from Kookaburra and other apps open that screen -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="numbat"/>
+      </intent-filter>
     </activity>
   </application>
 </manifest>

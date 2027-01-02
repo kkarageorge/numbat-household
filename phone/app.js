@@ -135,7 +135,7 @@ function month(){
 function ratHtml(t){ const out = h("div", {class: "rat"}); let ul = null; const rich = s => s.split("**").map((x, i) => i % 2 ? h("b", null, x) : x);
   for (const ln of String(t).split("\n")){ const m = /^(\s*)[-*•]\s+(.*)/.exec(ln); if (m){ if (!ul) out.append(ul = h("ul")); ul.append(h("li", m[1].length > 1 ? {style: "margin-left:40px"} : null, rich(m[2]))); } else { ul = null; if (ln.trim()) out.append(h("p", null, rich(ln))); } } return out; }
 function account(){
-  const l = line(+route.q.id); if (!l) return [h("div", {class: "card wide"}, h("h1", null, "That Account Isn't Here"), h("p", null, "Pick one from This Month."))];
+  const l = route.q.code ? D.lines.find(x => (x.code || "").toUpperCase() === route.q.code.toUpperCase()) : line(+route.q.id); if (!l) return [h("div", {class: "card wide"}, h("h1", null, "That Account Isn't Here"), h("p", null, "Pick one from This Month."))];
   const m = /^\d{4}-\d\d$/.test(route.q.m || "") ? route.q.m : today().slice(0, 7), side = l.owner === "joint" ? "joint" : "mine", year = m.slice(0, 4), one = k => { for (const g of W.month(D, side, k, all).groups) for (const x of g.lines) if (x.line.id === l.id) return x; return {spent: 0, fc: 0, left: 0}; };
   const x = one(m), ytd = Array.from({length: +m.slice(5)}, (_, i) => one(`${year}-${String(i + 1).padStart(2, "0")}`)).reduce((s, v) => ({spent: s.spent + v.spent, fc: s.fc + v.fc}), {spent: 0, fc: 0}), rows = all.filter(r => r.line === l.id);
   return [h("section", {class: "card"}, h("p", {class: "quiet"}, `${l.name} · ${sideName(l.owner)} · ${MS[+m.slice(5) - 1]} ${year}`), h("h1", null, Math.round(x.left) < 0 ? `${money(-x.left)} Over` : `${money(x.left)} Left of ${money(x.fc)}`), h("p", null, `${money(x.spent)} spent this month. Since January, ${money(ytd.spent)} of ${money(ytd.fc)}.`), l.rat ? [h("h3", {style: "margin-top:16px"}, "Rationale"), ratHtml(l.rat)] : null),
@@ -152,7 +152,8 @@ function everything(){
   return [h("h1", {class: "wide"}, "All Spending"), h("section", {class: "card wide"}, s, list, more)];
 }
 
-function parse(){ const [v, q] = location.hash.slice(1).split("?"); route = {v: ["week", "check", "month", "all", "line"].includes(v) ? v : "week", q: Object.fromEntries(new URLSearchParams(q || ""))}; }
+// "account" with a code (M205) is the address other apps link to; it is the same screen as "line" with an id
+function parse(){ let [v, q] = location.hash.slice(1).split("?"); if (v === "account") v = "line"; route = {v: ["week", "check", "month", "all", "line"].includes(v) ? v : "week", q: Object.fromEntries(new URLSearchParams(q || ""))}; if (route.v === "all" && route.q.q != null) term = route.q.q; }
 function render(){
   const m = $("#main"); if (!D){ m.replaceChildren(h("div", {class: "card wide" + (failed ? " err" : "")}, h("p", null, failed || "Loading your spending…"), failed ? h("div", {class: "acts"}, h("button", {class: "btn primary", onclick: () => { failed = ""; render(); refresh(); }}, "Try again"), h("button", {class: "btn", onclick: () => host().signOut()}, "Sign out")) : null)); return; }
   const typing = document.activeElement && m.contains(document.activeElement) && document.activeElement.type === "search" && route.v === "all"; if (typing) return;

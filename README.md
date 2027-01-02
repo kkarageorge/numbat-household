@@ -33,6 +33,7 @@ The app is a thin shell (`android/`) around a phone page (`phone/`, live at `/nu
 - **This Week** counts purchases against the weekly limits written in an account's rationale. A limit is a line such as `- 5 lunches at $20: $100` in a rationale that mentions a week or a weekend. Changing the rationale changes the limit. Each purchase goes to the item closest in price unless it is picked by hand.
 - **To Check** lists purchases not sorted yet, or placed only by the bank's own category at a new shop. **This Month** compares spending with the forecast.
 - Private settings on the owner's own side: `meals` (`picks`: transaction id to item name) and, optional, `ask` (`list` of `id`, `q`, `line`: questions to show in To Check).
+- Links from other apps (the web page takes the same words after `phone/#`): `numbat://week` (`?w=2027-01-04` for that week), `numbat://check`, `numbat://month` (`?side=mine` or `joint`, `&m=2027-01`), `numbat://account?code=M205` (`&m=`), `numbat://all?q=words`. Anything else opens This Week. Back returns to the app the link came from.
 - Files: `phone/week.js` (sums), `phone/app.js` (screens), `phone/host.js` (sign-in and calls). Tests: `node tests/week.test.js`, `node tests/browser/phone.js`.
 - `.github/workflows/android.yml` builds the app and starts it on an emulator. On `main` it signs the app with `android/upload-key.p12`, locked by the repository secret `ANDROID_KEY_PASSWORD`, and publishes it to the release `android`, where the app finds its updates. Without the secret it only builds a test copy.
 

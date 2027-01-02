@@ -26,6 +26,7 @@ public class MainActivity extends Activity {
   static final String SITE = "/numbat-household/", HOME = "https://kkarageorge.github.io/numbat-household/phone/";
   private WebView web;
   private boolean failed;
+  private int linkAt = -1; // where in the page's history a link from another app landed, so Back returns to that app
 
   @SuppressLint("SetJavaScriptEnabled")
   @Override protected void onCreate(Bundle b) {
@@ -80,7 +81,7 @@ public class MainActivity extends Activity {
     int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
     getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 : light, light);
     frame.requestApplyInsets();
-    if (b == null || web.restoreState(b) == null) web.loadUrl(HOME);
+    if (b == null || web.restoreState(b) == null) { String to = linked(getIntent()); web.loadUrl(to == null ? HOME : to); }
     // Back closes the page's menu or open purchase first, then goes back a screen, then leaves the app
     getOnBackInvoked();
     Updater.check(this, false, null);
@@ -89,7 +90,30 @@ public class MainActivity extends Activity {
   private void getOnBackInvoked() {
     if (android.os.Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
   }
-  private void back() { if (web.canGoBack() && !failed) web.goBack(); else finish(); }
+  private void back() {
+    if (linkAt >= 0 && web.copyBackForwardList().getCurrentIndex() <= linkAt) { linkAt = -1; moveTaskToBack(true); }
+    else if (web.canGoBack() && !failed) web.goBack(); else finish();
+  }
+
+  @Override protected void onNewIntent(Intent i) {
+    super.onNewIntent(i);
+    setIntent(i);
+    String to = linked(i);
+    if (to == null) { linkAt = -1; return; } // opened from its icon: stay where it was
+    failed = false;
+    linkAt = to.equals(web.getUrl()) ? web.copyBackForwardList().getCurrentIndex() : web.copyBackForwardList().getCurrentIndex() + 1;
+    web.loadUrl(to);
+  }
+
+  /** numbat://check opens To Check, and so on. Anything unknown opens This Week. Null when it isn't a link, or is an old one reopened from Recents. */
+  static String linked(Intent i) {
+    Uri u = i == null ? null : i.getData();
+    if (u == null || !"numbat".equalsIgnoreCase(u.getScheme()) || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null;
+    String v = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT), q = u.getEncodedQuery();
+    if (!java.util.Arrays.asList("week", "check", "month", "all", "account").contains(v)) { v = "week"; q = null; }
+    android.util.Log.i("Numbat", "link opens " + v);
+    return HOME + "#" + v + (q == null || q.isEmpty() ? "" : "?" + q);
+  }
   @Override public void onBackPressed() { back(); }
 
   /** Sign-in returns to the full site's address. Open the phone page with it instead, which finishes the sign-in. */

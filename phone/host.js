@@ -42,7 +42,7 @@ function gate(errText){
   g.append(el("img", {src: "../icons/icon.svg", alt: "", width: "56", height: "56"}), el("h1", null, "Numbat"), el("p", null, "Sign in with your Microsoft work account."), ms, msg);
   document.body.append(g);
   ms.addEventListener("click", async () => {
-    ms.disabled = true; msg.className = "quiet"; msg.textContent = "Opening Microsoft sign-in…";
+    ms.disabled = true; msg.className = "quiet"; msg.textContent = "Opening Microsoft sign-in…"; try { sessionStorage.numbatGo = location.hash; } catch (e) {}   // come back to the screen a link asked for
     const {error} = await sb.auth.signInWithOAuth({provider: "azure", options: {scopes: "openid email profile", redirectTo: BACK, queryParams: {prompt: "select_account"}}});
     if (error){ ms.disabled = false; msg.className = "quiet bad"; msg.textContent = "Could not open the sign-in: " + error.message; }
   });
@@ -55,7 +55,8 @@ function boot(){
     session = s;
     if (s){
       const g = document.getElementById("gate"); if (g) g.remove();
-      if (location.search) history.replaceState(null, "", location.pathname + location.hash);
+      let to = location.hash; try { to = to || sessionStorage.numbatGo || ""; delete sessionStorage.numbatGo; } catch (e) {}
+      if (location.search || to !== location.hash) history.replaceState(null, "", location.pathname + to);
       document.getElementById("app").hidden = false;
       if (!started){ started = true; setTimeout(() => window.NumbatPhone.start(), 0); }
     } else if (ev === "SIGNED_OUT" || ev === "INITIAL_SESSION") gate(err ? "Sign-in failed: " + err : "");
