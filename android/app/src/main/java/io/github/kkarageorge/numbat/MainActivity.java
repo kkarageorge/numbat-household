@@ -66,6 +66,8 @@ public class MainActivity extends Activity {
     });
     web.addJavascriptInterface(new Object() {
       @JavascriptInterface public void checkForUpdates() { runOnUiThread(() -> Updater.check(MainActivity.this, true, st -> web.evaluateJavascript("window.numbatUpdate&&window.numbatUpdate('" + st + "')", null))); }
+      /** The number the menu shows beside "Check for updates". */
+      @JavascriptInterface public String version() { try { return String.valueOf(getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode()); } catch (Exception e) { return "?"; } }
     }, "NumbatAndroid");
     FrameLayout frame = new FrameLayout(this);
     frame.addView(web, new FrameLayout.LayoutParams(-1, -1));
