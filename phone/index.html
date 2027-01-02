@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Numbat</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#2F2F2F" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="../icons/icon.svg">
+<link rel="stylesheet" href="../tokens.css">
+<style>
+/* Header sizes and the name in the logo colour are the shared Android header (kk-software-ui), the one exception to tokens.css. */
+:root{--name:#8B3A1F; --bar:#FFFFFF}
+@media (prefers-color-scheme: dark){:root{--name:#F2F2F2; --bar:var(--card)}}
+*{box-sizing:border-box} [hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%} body{margin:0; background:var(--bg); color:var(--ink); font:400 var(--t-body)/1.5 Arial,"Helvetica Neue",Helvetica,sans-serif; font-variant-numeric:tabular-nums; -webkit-tap-highlight-color:transparent}
+h1,h2,h3,p,ul{margin:0; padding:0} h1,h2{font-size:var(--t-main); line-height:1.3} h3{font-size:var(--t-body)} b{font-weight:700}
+button,input{font:inherit; color:inherit} button{touch-action:manipulation; user-select:none; cursor:pointer} a{color:var(--action)}
+:focus-visible{outline:2px solid var(--action); outline-offset:2px}
+.quiet{font-size:var(--t-quiet); color:var(--quiet)} .bad{color:var(--danger)}
+header{position:sticky; top:0; z-index:5; height:56px; display:flex; align-items:center; background:var(--bar); border-bottom:1px solid var(--line); padding:0 12px 0 4px}
+.ham{width:44px; height:44px; border:0; background:none; display:grid; place-items:center; border-radius:6px; padding:0} .ham:active{background:var(--head)}
+header img,.dtop img{width:28px; height:28px; border-radius:20%; margin:0 8px 0 10px} .brand{font-size:19px; font-weight:700; color:var(--name)} .where{margin-left:auto}
+main{padding:12px 12px 88px; display:grid; gap:12px; max-width:1100px; margin:0 auto; align-items:start}
+@media (min-width:700px){main{grid-template-columns:1fr 1fr} main>.wide{grid-column:1/-1}}
+.card{background:var(--card); border-radius:8px; box-shadow:var(--shadow); padding:14px 12px; min-width:0}
+.card>.quiet:first-child{margin-bottom:2px}
+.btn{min-height:44px; padding:8px 14px; border:1px solid var(--line); border-radius:6px; background:var(--card)} .btn:active,.row:active{background:var(--head)}
+.btn.primary{background:var(--action); color:var(--on-action); border-color:var(--action)} .btn.primary:active{opacity:.85} .btn:disabled{opacity:.5} .btn.plain{border:0; background:none; color:var(--action); padding:8px}
+.acts{display:flex; gap:8px; margin-top:12px; flex-wrap:wrap}
+.rows{margin-top:10px} .row{display:flex; gap:12px; align-items:center; width:100%; min-height:52px; padding:8px 0; border:0; border-top:1px solid var(--line); background:none; text-align:left}
+.row .g{flex:1; min-width:0; overflow-wrap:anywhere} .row .g .quiet{display:block} .row .n{text-align:right; white-space:nowrap; flex:none}
+.pips{display:flex; gap:4px; flex-wrap:wrap; margin-top:4px} .pip{width:14px; height:14px; border-radius:50%; border:2px solid var(--bal)} .pip.on{background:var(--bal)} .pip.over{background:var(--danger); border-color:var(--danger); border-radius:3px}
+.nav{display:flex; align-items:center; gap:8px} .nav h1{margin-left:4px} .nav .btn{width:44px; padding:0} .nav .btn:disabled{opacity:.3}
+.seg{display:flex; gap:8px} .seg .btn[aria-pressed=true]{background:var(--select); font-weight:700; box-shadow:inset 0 -3px 0 var(--ink)}
+table{width:100%; border-collapse:collapse; margin-top:10px} th{font-size:var(--t-quiet); text-align:left; background:var(--head); padding:6px 4px} td{padding:0 4px; border-bottom:1px solid var(--line); height:44px} td.num,th.num{text-align:right; white-space:nowrap} td:first-child,th:first-child{padding-left:8px} td:last-child,th:last-child{padding-right:8px}
+td button{border:0; background:none; padding:8px 0; min-height:44px; text-align:left; width:100%; font-weight:inherit; overflow-wrap:anywhere} tr.lvl td{background:var(--head); font-weight:700} tr.item td:first-child{padding-left:24px} .arr{display:inline-block; width:16px}
+tr.sum td{font-weight:700; border-top:2px solid var(--ink); border-bottom:0}
+.bar{height:8px; border-radius:4px; background:var(--select); margin-top:10px; overflow:hidden} .bar i{display:block; height:100%; background:var(--bal)} .bar.over i{background:var(--danger)}
+input[type=search],input[type=text]{width:100%; min-height:44px; padding:8px 12px; border:1px solid var(--line); border-radius:6px; background:var(--card)}
+.rat{margin-top:8px} .rat li{margin-left:20px} .rat p{margin-top:6px}
+.err{border-left:4px solid var(--danger)}
+#shade{position:fixed; inset:0; background:rgba(0,0,0,.4); z-index:9} 
+#drawer{position:fixed; inset:0 auto 0 0; width:min(300px,84vw); background:var(--card); z-index:10; display:flex; flex-direction:column; padding-bottom:12px; overflow-y:auto; overscroll-behavior:contain}
+.dtop{height:56px; flex:none; display:flex; align-items:center; padding-left:4px; border-bottom:1px solid var(--line)}
+#drawer .it{display:flex; align-items:center; min-height:48px; padding:0 16px; border:0; border-left:4px solid transparent; background:none; text-align:left; color:var(--ink); text-decoration:none; flex:none} #drawer .it:active{background:var(--head)} #drawer .it[aria-current]{font-weight:700; border-left-color:var(--ink); background:var(--select)}
+#drawer hr{width:100%; border:0; border-top:1px solid var(--line); margin:8px 0; flex:none} #drawer .last{margin-top:auto}
+#sheet{position:fixed; inset:40px 0 0; max-width:620px; z-index:10; background:var(--card); border-radius:10px 10px 0 0; display:flex; flex-direction:column}
+#sheet .stop{display:flex; align-items:center; gap:4px; padding:4px; border-bottom:1px solid var(--line); flex:none} #sheet .sbody{overflow-y:auto; overscroll-behavior:contain; padding:12px 12px 32px; flex:1}
+#sheet h3{margin-top:20px} .chips{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px} .chips .btn[aria-pressed=true]{background:var(--select); font-weight:700; border-color:var(--ink)}
+.band{font-weight:700; padding:8px; margin-top:12px} .band.mine{background:var(--indiv)} .band.joint{background:var(--joint)} #sheet .row{padding:8px} #sheet .row[aria-current]{font-weight:700; background:var(--select); box-shadow:inset 4px 0 0 var(--ink)}
+.switch{display:flex; align-items:center; gap:12px; width:100%; min-height:52px; margin-top:8px; border:0; background:none; text-align:left; padding:0} .switch i{flex:none; width:44px; height:26px; border-radius:13px; background:var(--out); position:relative; transition:background-color .15s} .switch i::after{content:""; position:absolute; left:3px; top:3px; width:20px; height:20px; border-radius:50%; background:#fff; transition:transform .15s} .switch[aria-checked=true] i{background:var(--action)} .switch[aria-checked=true] i::after{transform:translateX(18px)}
+#toast{position:fixed; left:12px; bottom:20px; max-width:calc(100vw - 24px); z-index:12; display:flex; align-items:center; gap:4px; background:var(--card); border:1px solid var(--ink); border-radius:8px; padding:6px 12px; box-shadow:var(--shadow)}
+#gate{padding:72px 24px; display:grid; gap:14px; justify-items:start}
+@media (prefers-reduced-motion:no-preference){#drawer.in{animation:dr .2s ease-out} #sheet.in{animation:sh .2s ease-out}} @keyframes dr{from{transform:translateX(-100%)}} @keyframes sh{from{transform:translateY(40%); opacity:0}}
+</style>
+</head>
+<body>
+<div id="app" hidden>
+<header><button class="ham" id="menu" aria-label="Menu"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><img src="../icons/icon.svg" alt=""><span class="brand">Numbat</span><span class="where" id="where"></span></header>
+<main id="main"></main>
+</div>
+<script src="../vendor/supabase.js"></script>
+<script src="../calc.js"></script>
+<script src="week.js"></script>
+<script src="app.js"></script>
+<script src="host.js"></script>
+</body>
+</html>
