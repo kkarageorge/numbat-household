@@ -78,7 +78,9 @@ function sheet(r){
 function move(r, id, match){
   const before = r.line, hand = r.how === "override", set = (l, how) => () => { const t = D.txns.find(x => x[0] === r.id); if (t){ t[5] = l; t[6] = how; } };
   const undo = match ? null : () => change("setLine", hand ? {txn: r.id, line: before} : {txn: r.id, line: null}, set(before, r.how), "Put back");
-  return change("setLine", {txn: r.id, line: id, always: !!match, ...(match ? {match} : {})}, set(id, "override"), match ? `${W.shop(r.payee)} will always go to ${lname(id)}` : `${id === before ? "Kept in" : "Moved to"} ${lname(id)}`, undo);
+  const moved = change("setLine", {txn: r.id, line: id}, set(id, "override"), `${id === before ? "Kept in" : "Moved to"} ${lname(id)}`, undo);
+  // "always" is saved as a rule on the part of the bank's text that stays the same, apart from the move itself
+  return match ? moved.then(ok => ok && change("ruleSave", {txn: r.id, line: id, match}, () => {}, `${W.shop(r.payee)} will always go to ${lname(id)}`)) : moved;
 }
 function kind(r, k, t){
   const ids = new Set(D.txns.map(x => String(x[0]))), cur = ((D.settings || {}).meals || {}).picks || {}, picks = {...Object.fromEntries(Object.entries(cur).filter(([i]) => ids.has(i))), [r.id]: k};
